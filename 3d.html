@@ -188,6 +188,10 @@
     .dock, .corner { transition: opacity 0.6s ease; }
     body.roam-idle :is(.dock, .corner, .hint-pill) { opacity: 0; pointer-events: none; }
 
+    /* 电影短片：画面里只留树，录屏时不带任何界面 */
+    body.filming { cursor: none; }
+    body.filming :is(.dock, .corner, .sheet, .hint-pill, .toast-pill, .ui-restore-btn, .merit-layer, .roam-bar) { display: none; }
+
     .ico {
       width: 21px;
       height: 21px;
@@ -509,9 +513,28 @@
     .color-card input::-webkit-color-swatch { border: 1px solid var(--chip-border); border-radius: 10px; }
     .color-card input::-moz-color-swatch { border: 1px solid var(--chip-border); border-radius: 10px; }
 
+    .film-list { display: flex; flex-direction: column; gap: 14px; }
+    .film-row { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; }
+    .film-row > span { font-size: 12px; line-height: 1.5; color: var(--text-muted); }
+    .film-row b { display: block; font-size: 14px; font-weight: 600; color: var(--text-main); }
+    .film-row .micro-btn { padding-inline: 12px; }
+
     .slider-group { display: flex; flex-direction: column; gap: 16px; }
     .slider-row { display: flex; flex-direction: column; gap: 10px; }
     .slider-meta { display: flex; justify-content: space-between; font-size: 13px; }
+    .slider-meta kbd {
+      display: inline-block;
+      min-width: 19px;
+      margin-left: 5px;
+      padding: 1px 5px;
+      border: 1px solid var(--chip-border);
+      border-radius: 5px;
+      font: inherit;
+      font-size: 11px;
+      text-align: center;
+      color: var(--text-muted);
+    }
+    .slider-meta label kbd:first-of-type { margin-left: 9px; }
     .slider-val { font-variant-numeric: tabular-nums; color: var(--text-muted); }
     input[type="range"] {
       -webkit-appearance: none;
@@ -624,6 +647,7 @@
       .hint-pill { top: 66px; }
     }
     @media (hover: none) {
+      .slider-meta kbd { display: none; }
       .hint-pill .keys { display: none; }
       .hint-pill .touch { display: inline; }
     }
@@ -652,6 +676,7 @@
     <symbol id="g-egg" viewBox="0 0 24 24"><path d="M4 9.500h16V13H4zM5.500 13v7h13v-7M12 9.500V20M12 9.500C8 9.500 7 7.500 7.500 6s3.500-1 4.500 3.500c1-4.500 4-5 4.500-3.500s-.5 3.500-4.500 3.500z"/></symbol>
     <symbol id="g-tune" viewBox="0 0 24 24"><path d="M4 8h8M17 8h3M4 16h3M12 16h8"/><circle cx="14.500" cy="8" r="2.500"/><circle cx="9.500" cy="16" r="2.500"/></symbol>
     <symbol id="g-hook" viewBox="0 0 24 24"><path d="M13 3v11.500a4.500 4.500 0 01-9 0V13l3 2.500M13 3h4M17 3v3"/></symbol>
+    <symbol id="g-film" viewBox="0 0 24 24"><rect x="3" y="6" width="12.500" height="12" rx="2.500"/><path d="M15.500 10.500l5.500-3v9l-5.500-3z"/></symbol>
     <symbol id="g-camera" viewBox="0 0 24 24"><path d="M4 8h3.500L9 5.500h6L16.500 8H20v11H4z"/><circle cx="12" cy="13" r="3.500"/></symbol>
     <symbol id="g-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 005.700 0l3-3A4 4 0 0013 5.300l-1 1M14 10a4 4 0 00-5.700 0l-3 3A4 4 0 0011 18.700l1-1"/></symbol>
     <symbol id="g-hide" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
@@ -665,19 +690,20 @@
   </svg>
 
   <div class="toast-pill glass" id="toastPill" role="status" aria-live="polite"></div>
-  <div class="hint-pill glass" id="hintPill"><span class="keys">拖动旋转 · 双击放烟花 · B 金钩拜 · M 敲木鱼 · H 隐藏界面</span><span class="touch">拖动旋转 · 双指缩放 · 双击放烟花</span></div>
+  <div class="hint-pill glass" id="hintPill"><span class="keys">拖动旋转 · 双击放烟花 · 1 / 2 漫游短片 · H 隐藏界面</span><span class="touch">拖动旋转 · 双指缩放 · 双击放烟花</span></div>
 
   <nav class="corner corner-left glass" aria-label="页面切换">
     <a href="./index.html" class="corner-btn"><svg class="ico" aria-hidden="true"><use href="#g-back"/></svg>手绘版</a>
   </nav>
   <div class="corner corner-right glass">
+    <button type="button" class="corner-btn" data-pane="roam" aria-expanded="false" aria-controls="hudSheet" title="录制漫游短片"><svg class="ico" aria-hidden="true"><use href="#g-film"/></svg><span class="txt">录屏</span></button>
     <button type="button" class="corner-btn" id="btnShot" title="保存高清 PNG 壁纸"><svg class="ico" aria-hidden="true"><use href="#g-camera"/></svg><span class="txt">截图</span></button>
     <button type="button" class="corner-btn" id="btnShare" title="复制当前配置专属链接"><svg class="ico" aria-hidden="true"><use href="#g-link"/></svg><span class="txt">分享</span></button>
     <button type="button" class="corner-btn" id="btnHideUi" title="隐藏全部界面 (H)"><svg class="ico" aria-hidden="true"><use href="#g-hide"/></svg><span class="txt">隐藏</span></button>
   </div>
 
   <div class="dock glass" role="toolbar" aria-label="圣诞树控制">
-    <button type="button" class="dock-btn" id="btnRoam" title="电影镜头漫游 (R)"><svg class="ico" aria-hidden="true"><use href="#g-roam"/></svg><span>漫游<span class="sr-only" id="roamStatus">关</span></span></button>
+    <button type="button" class="dock-btn" id="btnRoamPane" data-pane="roam" aria-expanded="false" aria-controls="hudSheet"><svg class="ico" aria-hidden="true"><use href="#g-roam"/></svg><span>漫游</span></button>
     <button type="button" class="dock-btn" id="btnMusic" title="播放/暂停圣诞音乐 (Space)"><svg class="ico" aria-hidden="true"><use href="#g-music"/></svg><span>音乐</span></button>
     <button type="button" class="dock-btn" id="btnFirework" title="发射大型 3D 烟花 (F)"><svg class="ico" aria-hidden="true"><use href="#g-firework"/></svg><span>烟花</span></button>
     <span class="dock-sep" aria-hidden="true"></span>
@@ -691,6 +717,20 @@
   </div>
 
   <aside class="sheet glass" id="hudSheet" aria-label="圣诞树设置">
+    <div class="pane" id="pane-roam">
+      <div class="section-block">
+        <div class="section-label">短片</div>
+        <div class="film-list">
+          <div class="film-row"><span><b>漫游 1</b>散点聚成树，飞过村落</span><button type="button" class="micro-btn" data-film="1" title="快捷键 1">播放</button><button type="button" class="micro-btn" data-film="1" data-record title="播完自动存成视频 (Shift+1)">录屏</button></div>
+          <div class="film-row"><span><b>漫游 2</b>树的颜色和灯效轮番变换</span><button type="button" class="micro-btn" data-film="2" title="快捷键 2">播放</button><button type="button" class="micro-btn" data-film="2" data-record title="播完自动存成视频 (Shift+2)">录屏</button></div>
+        </div>
+      </div>
+      <div class="section-block">
+        <div class="section-label">一直循环</div>
+        <button type="button" class="preset-btn" id="btnRoam" style="justify-content:center" title="快捷键 R">自由漫游<span class="sr-only" id="roamStatus">关</span></button>
+      </div>
+    </div>
+
     <div class="pane" id="pane-shape">
       <div class="section-block">
         <div class="section-label">树形</div>
@@ -765,7 +805,7 @@
         <div class="section-label">玩梗彩蛋</div>
         <div class="chip-row" id="memeGrid">
           <button type="button" class="preset-btn meme-btn meme-featured wide" data-meme="aobai" title="快捷键 B：鳌拜现身抱拳金钩拜 + 戏剧大锣 + 「拜」字烟花齐射">金钩拜（鳌拜的拜）</button>
-          <button type="button" class="preset-btn meme-btn wide" data-meme="woodfish" title="快捷键 M：敲电子木鱼拜一拜，每 5 下触发五连拜齐射">赛博木鱼<span class="merit-badge" id="woodfishCount">0</span></button>
+          <button type="button" class="preset-btn meme-btn wide" data-meme="woodfish" title="快捷键 G：敲电子木鱼拜一拜，每 5 下触发五连拜齐射">赛博木鱼<span class="merit-badge" id="woodfishCount">0</span></button>
           <button type="button" class="preset-btn meme-btn wide" data-meme="tuituitui" title="三连光波 + 金龙漩涡驱散水逆烦恼">水逆退退退！</button>
           <button type="button" class="preset-btn meme-btn wide" data-meme="v50" title="点亮鎏金暴富漩涡树 + 倾听鳌拜金钩拜复仇计划">V我50 · 暴富金树</button>
           <button type="button" class="preset-btn meme-btn wide" data-meme="reset" title="平滑恢复唯美经典圣诞树与默认星云寄语">还原唯美圣诞</button>
@@ -794,19 +834,19 @@
         <div class="section-label">参数</div>
         <div class="slider-group">
           <div class="slider-row">
-            <div class="slider-meta"><label for="rangeBloom">辉光强度</label><span class="slider-val" id="valBloom">0.50</span></div>
+            <div class="slider-meta"><label for="rangeBloom">辉光强度<kbd title="减小">9</kbd><kbd title="增大">0</kbd></label><span class="slider-val" id="valBloom">0.50</span></div>
             <input type="range" id="rangeBloom" min="0.0" max="1.5" step="0.05" value="0.50" />
           </div>
           <div class="slider-row">
-            <div class="slider-meta"><label for="rangePointSize">粒子大小</label><span class="slider-val" id="valPointSize">1.00</span></div>
+            <div class="slider-meta"><label for="rangePointSize">粒子大小<kbd title="减小">I</kbd><kbd title="增大">O</kbd></label><span class="slider-val" id="valPointSize">1.00</span></div>
             <input type="range" id="rangePointSize" min="0.4" max="2.5" step="0.05" value="1.0" />
           </div>
           <div class="slider-row">
-            <div class="slider-meta"><label for="rangeRotateSpeed">旋转速度</label><span class="slider-val" id="valRotateSpeed">0.55</span></div>
+            <div class="slider-meta"><label for="rangeRotateSpeed">旋转速度<kbd title="减小">J</kbd><kbd title="增大">K</kbd></label><span class="slider-val" id="valRotateSpeed">0.55</span></div>
             <input type="range" id="rangeRotateSpeed" min="0.0" max="3.0" step="0.05" value="0.55" />
           </div>
           <div class="slider-row">
-            <div class="slider-meta"><label for="rangeScatter">点云聚散</label><span class="slider-val" id="valScatter">0.00</span></div>
+            <div class="slider-meta"><label for="rangeScatter">点云聚散<kbd title="减小">N</kbd><kbd title="增大">M</kbd></label><span class="slider-val" id="valScatter">0.00</span></div>
             <input type="range" id="rangeScatter" min="0.0" max="1.0" step="0.01" value="0.0" />
           </div>
         </div>
@@ -961,6 +1001,7 @@
             const wetGain = this.ctx.createGain();
             wetGain.gain.value = 0.34;
 
+            this.wetGain = wetGain; // 录屏时要和主声道一起接出去
             this.masterGain.connect(this.ctx.destination);
             this.masterGain.connect(this.analyser);
             this.masterGain.connect(delay);
@@ -1749,6 +1790,14 @@
         return this.musicPlaying;
       }
 
+      // 从头播放，和短片的镜头对齐
+      restartMusic(delaySec) {
+        if (!this.musicPlaying) return;
+        clearTimeout(this.musicTimer);
+        this.noteIdx = 0;
+        this.musicTimer = setTimeout(() => this.scheduleNextNote(), delaySec * 1000);
+      }
+
       toggleMusic() {
         return this.setMusic(!this.musicPlaying);
       }
@@ -1963,6 +2012,14 @@
       uAccentColor: { value: new THREE.Color("#FFD166") },
       uAccentAltColor: { value: new THREE.Color("#FF3B4E") },
       uSnowColor: { value: new THREE.Color("#E6F0FF") },
+      // 漫游 2 的换色 / 换灯效，只作用在树上；顺序为 树身 / 彩灯 / 副色 / 雪
+      uLookOn: { value: 0.0 },
+      uWipeY: { value: 0.0 },
+      uWipeDir: { value: 1.0 },
+      uLookA: { value: Array.from({ length: 4 }, () => new THREE.Color()) },
+      uLookB: { value: Array.from({ length: 4 }, () => new THREE.Color()) },
+      uLookLight: { value: new THREE.Vector2() }, // x = 换之前，y = 换之后
+      uLightShow: { value: 0.0 },
       // Fireworks clock & sky/snow illumination uniforms (owned by Section 13)
       uFwTime: { value: 0.0 },
       uFwFlashPos0: { value: new THREE.Vector3(0, 8, -14) },
@@ -3621,6 +3678,13 @@
       uniform vec3 uAccentColor;
       uniform vec3 uAccentAltColor;
       uniform vec3 uSnowColor;
+      uniform float uLookOn;
+      uniform float uWipeY;
+      uniform float uWipeDir;
+      uniform vec3 uLookA[4];
+      uniform vec3 uLookB[4];
+      uniform vec2 uLookLight;
+      uniform float uLightShow;
 
       varying vec3 vColor;
       varying float vAlpha;
@@ -3788,16 +3852,30 @@
         vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
         vCamDist = length(mvPosition.xyz);
 
+        // 漫游 2：新的颜色和灯效沿树身扫过去，扫到哪变到哪，交界处亮起一道光
+        vec3 cTree = uTreeColor, cAccent = uAccentColor, cAlt = uAccentAltColor, cSnow = uSnowColor;
+        float lightMode = uLightMode;
+        if (uLookOn > 0.5) {
+          float edge = (p.y - uWipeY) * uWipeDir + (fract(aPhase * 3.7) - 0.5) * 0.5;
+          float swept = 1.0 - smoothstep(-0.12, 0.12, edge);
+          cTree = mix(uLookA[0], uLookB[0], swept);
+          cAccent = mix(uLookA[1], uLookB[1], swept);
+          cAlt = mix(uLookA[2], uLookB[2], swept);
+          cSnow = mix(uLookA[3], uLookB[3], swept);
+          lightMode = swept > 0.5 ? uLookLight.y : uLookLight.x;
+          waveGlow += exp(-edge * edge * 9.0) * 0.55;
+        }
+
         // Dynamic Light Modes
         float az = (abs(p.x) + abs(p.z) > 1e-5) ? atan(p.z, p.x) : 0.0;
         float lightWave = 0.7;
         float crownBurst = 0.0;
-        bool isTwinkle = (uLightMode > 2.5 && uLightMode < 3.5);
+        bool isTwinkle = (lightMode > 2.5 && lightMode < 3.5);
         float clusterFlash = 0.0;
         float canopySpark = 0.0;
-        vec3 auroraTint = uAccentColor;
+        vec3 auroraTint = cAccent;
 
-        if (uLightMode < 0.5) {
+        if (lightMode < 0.5) {
           // 0: Spiral flowing light + rising scan pulse
           float sp = max(0.0, 0.5 + 0.5 * sin(az * 2.0 - p.y * 2.1 + uTime * 3.5));
           float sp2 = sp * sp;
@@ -3808,18 +3886,18 @@
           float scanBand = exp(-(sdy * sdy));
           crownBurst = safePow(max(0.0, scanCycle - 0.78) / 0.22, 1.4);
           lightWave = clamp(spiralA * 0.85 + scanBand * 0.95, 0.0, 1.35);
-        } else if (uLightMode < 1.5) {
+        } else if (lightMode < 1.5) {
           // 1: Iridescent aurora wave
           float ph = p.y * 0.45 + az * 0.32 - uTime * 0.55;
           auroraTint = 0.5 + 0.5 * cos(6.2831853 * (ph + vec3(0.0, 0.33, 0.67)));
           lightWave = 0.55 + 0.48 * sin(p.y * 1.45 - uTime * 2.4 + sin(az * 2.0) * 0.8);
-        } else if (uLightMode < 2.5) {
+        } else if (lightMode < 2.5) {
           // 2: Heartbeat pulse ripple
           float heartD = length(p - vec3(0.0, 0.1, 0.0));
           float rg = max(0.0, 0.5 + 0.5 * sin(heartD * 2.4 - uTime * 4.2));
           float ring = rg * rg * rg;
           lightWave = clamp(ring * 0.92 + uAudioBeat * 0.65, 0.0, 1.35);
-        } else if (uLightMode < 3.5) {
+        } else if (lightMode < 3.5) {
           // 3: High-contrast cluster-coherent starfield twinkle + canopy diamond glints
           vec3 cell = floor(localP * 2.8);
           float cPhase = hash31(cell) * 6.2831853;
@@ -3842,7 +3920,7 @@
         }
 
         // Per-role coloring (linear color space for OutputPass!)
-        vec3 col = uTreeColor;
+        vec3 col = cTree;
         float alpha = 1.0;
         float glowBoost = 0.0;
         float sizeMult = 1.0;
@@ -3852,7 +3930,7 @@
         if (aRole < 0.5) {
           // Trunk & inner skeleton (linear bark base)
           vec3 barkLinear = vec3(0.085, 0.035, 0.016);
-          vec3 barkBase = mix(barkLinear, uTreeColor * 0.52, 0.38);
+          vec3 barkBase = mix(barkLinear, cTree * 0.52, 0.38);
           col = mix(barkBase * 0.8, barkBase * 1.18, toneVal);
           if (uPassType > 0.5) {
             alpha = 0.25;
@@ -3863,8 +3941,8 @@
           }
         } else if (aRole < 1.5) {
           // Foliage canopy
-          vec3 deepTone = uTreeColor * 0.42;
-          vec3 tipTone = uTreeColor * 1.16;
+          vec3 deepTone = cTree * 0.42;
+          vec3 tipTone = cTree * 1.16;
           col = mix(deepTone, tipTone, toneVal);
           {
             // 越靠树心越暗，外缘迎光；枝梢挂一层霜雪
@@ -3876,14 +3954,14 @@
             vec3 lit = col * mix(0.26, 1.0, shell) * (0.5 + 0.95 * key);
             lit += vec3(0.10, 0.20, 0.42) * pow(max(0.0, dot(nrm, normalize(vec3(0.72, 0.4, -0.5)))), 2.0) * 0.22 * shell;
             float frost = step(0.8, fract(aPhase * 5.17 + aTone * 11.3)) * smoothstep(0.5, 0.86, toneVal) * shell;
-            lit = mix(lit, uSnowColor * (0.2 + 0.5 * key), frost * 0.86);
+            lit = mix(lit, cSnow * (0.2 + 0.5 * key), frost * 0.86);
             col = mix(col, lit, dark);
           }
-          if (uLightMode > 0.5 && uLightMode < 1.5 && uLightBg < 0.5) {
+          if (lightMode > 0.5 && lightMode < 1.5 && uLightBg < 0.5) {
             col = mix(col, auroraTint * 0.65, 0.28);
           }
           float rimSignal = (isTwinkle ? 0.0 : lightWave * 0.14 * toneVal) + waveGlow * 0.65 + mouseGlow * 0.42;
-          col += mix(uAccentColor, uAccentAltColor, 0.3) * rimSignal * (1.0 - uLightBg * 0.78);
+          col += mix(cAccent, cAlt, 0.3) * rimSignal * (1.0 - uLightBg * 0.78);
           if (uPassType > 0.5) {
             // 叠加质感下没有实体树叶打底，暗背景要更亮树冠才撑得住
             alpha = mix(0.14, 0.34, toneVal) * mix(2.1, 1.0, uLightBg);
@@ -3894,7 +3972,7 @@
           }
           if (isTwinkle) {
             col *= mix(0.80, 1.0, uLightBg);
-            vec3 starWhite = mix(uAccentColor, vec3(1.0, 0.97, 0.90), 0.68);
+            vec3 starWhite = mix(cAccent, vec3(1.0, 0.97, 0.90), 0.68);
             col += starWhite * canopySpark * 2.65 * (1.0 - uLightBg * 0.72);
             sizeMult += canopySpark * 1.15;
             if (uPassType > 0.5) {
@@ -3904,8 +3982,8 @@
           }
         } else if (aRole < 2.5) {
           // Ornaments & garlands
-          vec3 baseOrn = mix(uAccentColor, uAccentAltColor, step(0.68, toneVal));
-          if (uLightMode > 0.5 && uLightMode < 1.5 && uLightBg < 0.5) {
+          vec3 baseOrn = mix(cAccent, cAlt, step(0.68, toneVal));
+          if (lightMode > 0.5 && lightMode < 1.5 && uLightBg < 0.5) {
             baseOrn = mix(baseOrn, auroraTint, 0.52);
           }
           if (isTwinkle) {
@@ -3949,8 +4027,8 @@
             starPulse = clamp(0.22 + rayFlash * 1.45 + uAudioBeat * 0.5 + waveGlow * 1.05, 0.0, 1.75);
           }
           vec3 crownWarm = mix(vec3(1.0, 0.93, 0.74), vec3(1.0, 0.78, 0.88), uPinkMode);
-          col = mix(uAccentColor, crownWarm, 0.36 * (1.0 - toneVal));
-          if (uLightMode > 0.5 && uLightMode < 1.5 && uLightBg < 0.5) {
+          col = mix(cAccent, crownWarm, 0.36 * (1.0 - toneVal));
+          if (lightMode > 0.5 && lightMode < 1.5 && uLightBg < 0.5) {
             col = mix(col, auroraTint, 0.35);
           }
           if (uPassType > 0.5) {
@@ -3967,14 +4045,14 @@
             // 五角星本体：棱线亮、面暗，才看得出形状
             float isStarBody = isCore * (1.0 - uAobaiMode);
             float isRidge = step(0.09, toneVal);
-            vec3 faceCol = mix(uAccentColor * vec3(1.0, 0.62, 0.16), vec3(1.0, 0.10, 0.34), uPinkMode);
+            vec3 faceCol = mix(cAccent * vec3(1.0, 0.62, 0.16), vec3(1.0, 0.10, 0.34), uPinkMode);
             vec3 ridgeCol = mix(vec3(1.0, 0.9, 0.62), vec3(1.0, 0.62, 0.78), uPinkMode);
             col = mix(col, mix(faceCol, ridgeCol, isRidge) * (0.62 + 0.2 * min(starPulse, 1.0)), isStarBody);
             alpha = mix(alpha, mix(0.62, 0.6, isRidge), isStarBody);
             sizeMult = mix(sizeMult, mix(1.9, 1.05, isRidge), isStarBody);
             glowBoost = mix(glowBoost, 0.0, isStarBody);
           } else {
-            col = mix(uAccentColor, uAccentAltColor, 0.25) * (0.9 + min(starPulse, 1.0) * 0.22);
+            col = mix(cAccent, cAlt, 0.25) * (0.9 + min(starPulse, 1.0) * 0.22);
             alpha = 1.0;
             sizeMult = 1.15 + min(starPulse, 1.0) * 0.15;
           }
@@ -3983,15 +4061,15 @@
           float flow = 0.5 + 0.5 * sin(localP.y * 2.6 - uTime * 1.9);
           float tw = 0.6 + 0.4 * sin(uTime * aFreq * 1.7 + aPhase * 3.0);
           float energy = 0.72 + 0.4 * flow * flow + uAudioBeat * 0.35 + waveGlow * 0.6;
-          vec3 band = mix(uAccentColor, uSnowColor, 0.1 + 0.2 * toneVal);
-          band = mix(band, uTreeColor * 1.3 + vec3(0.05), uPinkMode * 0.7);
-          if (uLightMode > 0.5 && uLightMode < 1.5 && uLightBg < 0.5) band = mix(band, auroraTint, 0.45);
+          vec3 band = mix(cAccent, cSnow, 0.1 + 0.2 * toneVal);
+          band = mix(band, cTree * 1.3 + vec3(0.05), uPinkMode * 0.7);
+          if (lightMode > 0.5 && lightMode < 1.5 && uLightBg < 0.5) band = mix(band, auroraTint, 0.45);
           col = band * energy;
           if (uPassType > 0.5) {
             alpha = mix(0.28, 0.72, toneVal) * tw * layerGain;
             sizeMult = 1.6;
           } else {
-            col = mix(uAccentColor, uAccentAltColor, 0.3) * 0.95;
+            col = mix(cAccent, cAlt, 0.3) * 0.95;
             sizeMult = 0.85;
           }
         } else if (aRole > 4.5) {
@@ -4004,28 +4082,28 @@
           float isSpark = step(1.9, scaleVal);
           float frostAmt = clamp(smoothstep(0.42, 1.0, toneVal) * 0.7 * step(0.42, rnd) + isSpark * 0.75, 0.0, 1.0);
           frostAmt *= mix(0.8, 0.88, uPinkMode);
-          vec3 needle = uTreeColor * mix(0.5, 1.55, toneVal);
-          col = mix(needle, uSnowColor, clamp(frostAmt, 0.0, 0.92));
-          if (uLightMode > 0.5 && uLightMode < 1.5 && uLightBg < 0.5) col = mix(col, auroraTint, 0.24);
+          vec3 needle = cTree * mix(0.5, 1.55, toneVal);
+          col = mix(needle, cSnow, clamp(frostAmt, 0.0, 0.92));
+          if (lightMode > 0.5 && lightMode < 1.5 && uLightBg < 0.5) col = mix(col, auroraTint, 0.24);
           float tw = 0.5 + 0.5 * sin(uTime * (0.8 + aFreq) + aPhase * 5.0);
           float lightLift = (isTwinkle ? canopySpark * 2.2 : lightWave * 0.3 * toneVal) + waveGlow * 0.7 + mouseGlow * 0.5;
           if (uPassType > 0.5) {
             // 每层裙摆根部压暗、枝梢提亮，层次才分得开
             col *= (0.45 + 0.7 * key) * mix(0.5, 1.0, shell) * mix(0.42, 1.12, smoothstep(0.15, 0.85, toneVal)) * mix(1.12, 0.86, uPinkMode);
-            col += mix(uAccentColor, uSnowColor, 0.4) * lightLift * 0.5;
+            col += mix(cAccent, cSnow, 0.4) * lightLift * 0.5;
             alpha = mix(0.3, 0.85, toneVal) * mix(0.55 + 0.45 * tw, tw * tw, isSpark) * layerGain;
             sizeMult = 1.3 + isSpark * 0.5 * tw;
             glowBoost = isSpark * tw;
           } else {
-            col = mix(uTreeColor * mix(0.55, 1.15, toneVal), uSnowColor, frostAmt * 0.35);
+            col = mix(cTree * mix(0.55, 1.15, toneVal), cSnow, frostAmt * 0.35);
             sizeMult = 0.72 - isSpark * 0.3;
           }
         } else {
           // Ground ripple pedestal
           float wave = 0.5 + 0.5 * sin(uTime * aFreq + aPhase - length(p.xz) * 1.8);
           float beatRing = 0.5 + 0.5 * sin(length(p.xz) * 2.8 - uTime * 3.5);
-          col = mix(uTreeColor * 0.85, uAccentColor, toneVal * 0.65);
-          col += uAccentAltColor * beatRing * uAudioBeat * 0.55;
+          col = mix(cTree * 0.85, cAccent, toneVal * 0.65);
+          col += cAlt * beatRing * uAudioBeat * 0.55;
           if (uPassType > 0.5) {
             col *= (0.85 + wave * 0.55 + uAudioBeat * 0.4 + waveGlow * 0.85);
             alpha = (0.24 + wave * 0.22 + waveGlow * 0.28) * (1.0 - uScatter * 0.5);
@@ -4100,8 +4178,15 @@
           col = mix(col, aoCol, uAobaiMode);
         }
 
+        // 漫游 2 灯效段：压暗底光、放大图案，五种灯效才分得开
+        if (uLightShow > 0.001 && (aRole < 2.5 || aRole > 4.5)) {
+          float e = isTwinkle ? clusterFlash * 1.5 + canopySpark * 2.0 : (lightMode > 3.5 ? lightWave * 0.55 : lightWave);
+          if (lightMode > 0.5 && lightMode < 1.5) col = mix(col, auroraTint * (0.25 + 0.6 * toneVal), 0.6 * uLightShow);
+          col *= mix(1.0, 0.16 + 1.35 * e, uLightShow);
+        }
+
         // Shared luminous bursts from intro ignition, shockwave, mouse hover & golden vortex storm
-        vec3 sparkCol = mix(uAccentColor, vec3(1.0, 0.95, 0.78), 0.5);
+        vec3 sparkCol = mix(cAccent, vec3(1.0, 0.95, 0.78), 0.5);
         float fxGlow = (introGlow * 1.05 + waveGlow * 0.9 + mouseGlow * 0.6) * (1.0 - uLightBg * 0.82);
         col += sparkCol * fxGlow;
         col += vec3(0.82, 0.62, 0.18) * vortexGlow * 0.36 * (1.0 - uLightBg * 0.78);
@@ -11976,27 +12061,39 @@
 
     let targetScatter = 0.0;
 
-    rangeBloom.addEventListener("input", () => {
-      userBloomStrength = parseFloat(rangeBloom.value);
-      valBloom.textContent = userBloomStrength.toFixed(2);
-    });
+    // 四个参数共用一套读写：滑杆、快捷键、恢复默认、彩蛋都走 setTune
+    const TUNES = {
+      bloom: { label: "辉光强度", range: rangeBloom, val: valBloom, step: 0.05, def: 0.5, apply: (v) => { userBloomStrength = v; } },
+      size: { label: "粒子大小", range: rangePointSize, val: valPointSize, step: 0.05, def: 1.0, apply: (v) => { sharedUniforms.uPointSize.value = v; } },
+      rotate: { label: "旋转速度", range: rangeRotateSpeed, val: valRotateSpeed, step: 0.1, def: 0.55, apply: (v) => { treeRotateSpeed = v; } },
+      scatter: { label: "点云聚散", range: rangeScatter, val: valScatter, step: 0.04, def: 0.0, apply: (v) => { targetScatter = v; } }
+    };
+    // 左边的键减小，右边的键增大；按住可连续调
+    const TUNE_KEYS = {
+      n: ["scatter", -1], m: ["scatter", 1],
+      j: ["rotate", -1], k: ["rotate", 1],
+      i: ["size", -1], o: ["size", 1],
+      9: ["bloom", -1], 0: ["bloom", 1]
+    };
 
-    rangePointSize.addEventListener("input", () => {
-      const v = parseFloat(rangePointSize.value);
-      sharedUniforms.uPointSize.value = v;
-      valPointSize.textContent = v.toFixed(2);
-    });
+    function setTune(key, value) {
+      const t = TUNES[key];
+      const v = Number(clamp(value, Number(t.range.min), Number(t.range.max)).toFixed(2));
+      t.range.value = String(v);
+      t.val.textContent = v.toFixed(2);
+      t.apply(v);
+      return v;
+    }
 
-    rangeRotateSpeed.addEventListener("input", () => {
-      const v = parseFloat(rangeRotateSpeed.value);
-      treeRotateSpeed = v;
-      valRotateSpeed.textContent = v.toFixed(2);
-    });
+    function nudgeTune(key, dir) {
+      const t = TUNES[key];
+      const v = setTune(key, parseFloat(t.val.textContent) + dir * t.step);
+      showToast(`${t.label} ${v.toFixed(2)}`, 1100);
+    }
 
-    rangeScatter.addEventListener("input", () => {
-      targetScatter = parseFloat(rangeScatter.value);
-      valScatter.textContent = targetScatter.toFixed(2);
-    });
+    for (const key in TUNES) {
+      TUNES[key].range.addEventListener("input", () => setTune(key, parseFloat(TUNES[key].range.value)));
+    }
 
     // Text input, text layout style & URL Parameter Bootstrap
     const textInput = document.getElementById("textInput");
@@ -12147,6 +12244,7 @@
     let sleighVisible = true;
     let villageVisible = true;
     let roamShotIdx = 0;
+    let filmActive = false;
     let roamExit = 0.0; // 退出漫游后，视线和焦距平滑回到圣诞树
     let roamIdleTimer = 0;
     const BASE_FOV = camera.fov;
@@ -12236,12 +12334,14 @@
     }
 
     function setRoamState(enabled) {
+      if (filmActive) stopFilm();
       if (roamActive && !enabled) {
         roamExit = 1.0;
         setTextVisible(true);
       }
       roamActive = enabled;
       btnRoam.classList.toggle("active", enabled);
+      document.getElementById("btnRoamPane").classList.toggle("active", enabled);
       roamStatus.textContent = enabled ? "开" : "关";
       document.body.classList.toggle("roaming", enabled);
       if (enabled) {
@@ -12251,6 +12351,10 @@
       }
       wakeRoamUi();
     }
+
+    document.querySelectorAll("[data-film]").forEach((btn) => {
+      btn.addEventListener("click", () => playFilm(btn.dataset.film, "record" in btn.dataset));
+    });
 
     btnRoam.addEventListener("click", () => {
       setRoamState(!roamActive);
@@ -12438,9 +12542,7 @@
         if (currentPresetKey === "gallery") applyPreset(DEFAULT_PRESET);
         setTreeShape("aobai", immediate, { silent, memeAudio: true });
         alignSculptureFront();
-        treeRotateSpeed = 0.18;
-        rangeRotateSpeed.value = "0.18";
-        valRotateSpeed.textContent = "0.18";
+        setTune("rotate", 0.18);
         textInput.value = "金钩拜！金钩拜！金钩 all the way";
         setTextStyle("arch", !immediate);
         setLightMode("spiral");
@@ -12505,9 +12607,7 @@
         setTreeShape("fir", immediate, { silent });
         applyPreset(DEFAULT_PRESET);
         setLightMode("spiral");
-        treeRotateSpeed = 0.55;
-        rangeRotateSpeed.value = "0.55";
-        valRotateSpeed.textContent = "0.55";
+        setTune("rotate", 0.55);
         textInput.value = "717，圣诞快乐";
         setTextStyle("ring", !immediate);
         if (!silent) showToast("🎄 已还原唯美圣诞星尘树");
@@ -12551,7 +12651,11 @@
 
     renderer.domElement.addEventListener("pointermove", (e) => {
       // 真的拖动了才退出漫游；单击、双击放烟花不会打断
-      if (roamActive && userDragging && Math.hypot(e.clientX - pointerDownX, e.clientY - pointerDownY) > 6) setRoamState(false);
+      if (userDragging && Math.hypot(e.clientX - pointerDownX, e.clientY - pointerDownY) > 6) {
+        if (filmActive) stopFilm();
+        if (roamActive) setRoamState(false);
+      }
+      if (filmActive) return; // 短片里鼠标不推粒子、不留光迹
       const hit = projectPointerToTargetPlane(e.clientX, e.clientY, rayHitPoint);
       if (hit) {
         mouseWorldTarget.copy(hit);
@@ -12590,6 +12694,7 @@
 
     // Wheel interaction immediately cancels auto-roam (fixes Bug #3)
     renderer.domElement.addEventListener("wheel", () => {
+      if (filmActive) stopFilm();
       if (roamActive) setRoamState(false);
       hintPill.classList.add("fade-out");
     }, { passive: true });
@@ -12660,7 +12765,9 @@
       });
     });
     window.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") openPane("");
+      if (e.key !== "Escape") return;
+      if (filmActive) stopFilm();
+      openPane("");
     });
 
     function toggleHideUi(forceHide) {
@@ -12736,23 +12843,9 @@
       camera.position.copy(getIdealCameraPos());
       controls.target.copy(HOME_TARGET);
 
-      userBloomStrength = 0.50;
-      rangeBloom.value = "0.50";
-      valBloom.textContent = "0.50";
-
-      sharedUniforms.uPointSize.value = 1.0;
-      rangePointSize.value = "1.0";
-      valPointSize.textContent = "1.00";
-
-      treeRotateSpeed = 0.55;
+      for (const key in TUNES) setTune(key, TUNES[key].def);
       sharedUniforms.uTreeRot.value = 0.0;
-      rangeRotateSpeed.value = "0.55";
-      valRotateSpeed.textContent = "0.55";
-
-      targetScatter = 0.0;
       sharedUniforms.uScatter.value = 0.0;
-      rangeScatter.value = "0.0";
-      valScatter.textContent = "0.00";
 
       setLightMode("spiral");
       textInput.value = "717，圣诞快乐";
@@ -12771,30 +12864,43 @@
     });
 
     window.addEventListener("keydown", (e) => {
-      if (e.target && typeof e.target.matches === "function" && e.target.matches("input, textarea")) return;
-      if (e.key === "h" || e.key === "H") {
+      if (e.metaKey || e.ctrlKey || e.altKey) return; // 不抢 ⌘0 / ⌘M / ⌘R 这类浏览器快捷键
+      // 拖过滑杆后焦点还在滑杆上，快捷键照样要能用
+      if (e.target && typeof e.target.matches === "function" && e.target.matches("input:not([type=range]):not([type=color]), textarea")) return;
+      const key = e.key.toLowerCase();
+      if (Object.hasOwn(TUNE_KEYS, key)) {
+        nudgeTune(...TUNE_KEYS[key]);
+        return;
+      }
+      if (e.repeat) return;
+      if (e.code === "Digit1" || e.code === "Digit2") {
+        playFilm(e.code.slice(-1), e.shiftKey);
+      } else if (key === "h") {
         toggleHideUi();
       } else if (e.code === "Space") {
         e.preventDefault();
         toggleMusicUi();
-      } else if (e.key === "f" || e.key === "F") {
+      } else if (key === "f") {
         audio.ensureCtx(true);
         launchFireworkSalvo(3);
-      } else if (e.key === "r" || e.key === "R") {
+      } else if (key === "r") {
         setRoamState(!roamActive);
-      } else if (e.key === "b" || e.key === "B") {
+      } else if (key === "v") {
+        playFilm("1", e.shiftKey);
+      } else if (key === "b") {
         audio.ensureCtx(true);
         triggerMeme("aobai");
-      } else if (e.key === "m" || e.key === "M") {
+      } else if (key === "g") {
         audio.ensureCtx(true);
         triggerMeme("woodfish");
       }
     });
 
-    window.addEventListener("resize", () => {
+    function applySize() {
       const w = window.innerWidth;
       const h = window.innerHeight;
-      const pr = Math.min(window.devicePixelRatio || 1, 2);
+      let pr = Math.min(window.devicePixelRatio || 1, 2);
+      if (filmRecorder) pr = Math.min(pr, 2560 / Math.max(w, h)); // 录屏最长边 2560，再大编码跟不上会掉帧
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setPixelRatio(pr);
@@ -12803,7 +12909,8 @@
       composer.setSize(w, h);
       bloomPass.resolution.set(w, h);
       sharedUniforms.uPixelRatio.value = pr;
-    });
+    }
+    window.addEventListener("resize", applySize);
 
     // Idle pre-warming for remaining 5 tree/sculpture shapes so switching has zero stutter
     const ALL_SHAPES = ["fir", "helix", "pagoda", "whimsy", "crystal", "aobai"];
@@ -12883,6 +12990,9 @@
       launchFirework,
       setRoamState,
       get ROAM_SHOTS() { return ROAM_SHOTS; },
+      startFilm,
+      stopFilm,
+      seekFilm: (t, hold = true) => { timeShift = film.epoch + t - clock.getElapsedTime(); filmTime = t; filmHold = hold; },
       seekRoam: (i, t) => { roamShotIdx = i; roamTime = t; },
       launchFireworkSalvo,
       launchSalvo,
@@ -12913,6 +13023,7 @@
     const tmpOffset = new THREE.Vector3();
     const INTRO_DURATION = 2.4;
     let introElapsed = 0.0;
+    let timeShift = 0.0; // 短片会把时间拨到固定起点，让雪橇和火车每次都准时入镜
     let firstFrameDone = false;
     let currentTextYaw = 0.0;
 
@@ -13049,10 +13160,399 @@
       roamFade.style.opacity = String(smoothstep(0, 1, cut));
     }
 
+    /* ---------------------------------------------------------
+     * 漫游 1：一镜到底，38 秒，按八音盒的三段曲子分幕
+     *   0.0 星尘  长焦漂在散落的光点里，看不出是什么
+     *   3.4 聚合  《We Wish You》拉出来看见整团星云在旋，再绕着推近，树从树脚长到树顶
+     *  10.5 点亮  停在树顶特写，光波荡开
+     *  11.8 揭幕  《Jingle Bells》急速拉远，黑边打开，村落和烟花一起出现
+     *  16.0 低飞  压到雪面贴着村子掠过，再追上雪橇升空
+     *  25.5 合影  《Silent Night》回到正面，祝福文字亮起，金柳落下，淡出
+     * --------------------------------------------------------- */
+    const FILM_MUSIC_AT = 1.0;
+    const FILM1_EPOCH = 23.1; // 从这个时刻开拍：火车 19 秒穿过低飞镜头，雪橇 24.6 秒贴着镜头掠过，收尾时已飞到树后
+    // t, 半径, 方位角(相对正面), 机位高, 视线高, 画面横向偏移, 焦距, 侧倾(度)
+    const FILM1_KEYS = [
+      [0.0, 4.6, 225, 0.4, 0.1, 0.6, 30, 0],
+      [3.0, 5.6, 200, 0.7, 0.0, 0.5, 34, 0],
+      [5.6, 10.6, 160, 3.6, -0.3, 0, 44, -3],
+      [8.2, 8.6, 100, 2.6, 0.7, 0, 42, -3],
+      [10.3, 4.7, 48, 3.4, 3.35, 0, 36, 0],
+      [11.7, 4.3, 34, 3.55, 3.45, 0, 34, 0],
+      [13.6, 10.5, 14, 3.6, 1.3, 0, 50, 0],
+      [15.8, 12.2, 0, 2.2, 0.5, 0, 50, 0],
+      [19.0, 7.2, -62, -1.2, -0.7, 2.3, 48, 4],
+      [22.0, 7.2, -130, -0.8, -0.3, 2.1, 48, 4],
+      [25.0, 8.4, -215, 3.6, 2.2, 0, 44, 0],
+      [28.5, 11.2, -315, 2.3, 0.6, 0, 48, 0],
+      [31.5, 12.4, -352, 1.1, -0.2, 0, 50, 0],
+      [38.0, 11.2, -360, 0.95, -0.2, 0, 47, 0]
+    ];
+    /* ---------------------------------------------------------
+     * 漫游 2：开场与漫游 1 相同，中段换色、换灯效，48 秒。所有变化都踩在小节线上
+     *  11.8 揭幕  拉远到整棵树入画，之后镜头只做缓慢环绕，让人看清颜色
+     *  13.5 换色  每小节一种颜色，光从树脚扫到树顶（下一次反过来）
+     *  20.4 加速  同样四种颜色，半小节一换
+     *  23.8 灯效  回到原来的颜色，压暗四周；五种灯效各停 2 秒多，镜头慢慢推近
+     *  36.3 合影  《We Wish You》再次响起，拉远、文字、烟花，淡出
+     * --------------------------------------------------------- */
+    const FILM2_KEYS = [
+      ...FILM1_KEYS.slice(0, 6),
+      [13.5, 10.8, 20, 2.7, 0.75, 0, 48, 0],
+      [18.6, 11.4, 2, 1.9, 0.5, 0, 46, 0],
+      [23.8, 10.4, -20, 1.7, 0.5, 0, 45, 0],
+      [28.0, 9.7, -36, 1.4, 0.6, 0, 47, 0],
+      [32.6, 9.1, -48, 1.5, 0.65, 0, 48, 0],
+      [36.0, 10.0, -34, 1.8, 0.6, 0, 48, 0],
+      [39.5, 12.4, -8, 1.3, -0.1, 0, 50, 0],
+      [48.0, 11.2, 0, 0.95, -0.2, 0, 47, 0]
+    ];
+    // 时间, 配色, 灯效；"base" = 播放前用户自己的设置，null = 不变
+    const FILM2_LOOKS = [
+      [13.47, 0, null], [15.19, 1, null], [16.91, 2, null], [18.63, 3, null],
+      [20.35, 0, null], [21.21, 1, null], [22.07, 2, null], [22.93, 3, null],
+      [23.79, "base", "spiral"], [25.51, null, "aurora"], [28.09, null, "pulse"], [30.67, null, "twinkle"], [33.25, null, "steady"],
+      [36.26, null, "base"]
+    ];
+    const FILM2_COLORS = ["classic", "aurora", "gilded", "cyber", "sakura"]; // 去掉当前配色后取前四个
+    const WIPE_SEC = 0.6;
+
+    // 单调三次插值：逐段连续、不过冲，整条轨迹没有停顿和折角
+    const slopes = (keys) => keys.map((k, i) => k.map((_, c) => {
+      const a = keys[i - 1], b = keys[i + 1];
+      if (!c || !a || !b) return 0;
+      const d0 = (k[c] - a[c]) / (k[0] - a[0]);
+      const d1 = (b[c] - k[c]) / (b[0] - k[0]);
+      return d0 * d1 <= 0 ? 0 : (2 * d0 * d1) / (d0 + d1);
+    }));
+    const filmPose = [];
+    function sampleFilm(t) {
+      const { keys, tangents } = film;
+      let i = 0;
+      while (i < keys.length - 2 && t > keys[i + 1][0]) i++;
+      const a = keys[i], b = keys[i + 1], h = b[0] - a[0];
+      const u = clamp((t - a[0]) / h, 0, 1), u2 = u * u, u3 = u2 * u;
+      for (let c = 1; c < a.length; c++) {
+        filmPose[c] = (2 * u3 - 3 * u2 + 1) * a[c] + (u3 - 2 * u2 + u) * h * tangents[i][c]
+          + (3 * u2 - 2 * u3) * b[c] + (u3 - u2) * h * tangents[i + 1][c];
+      }
+      return filmPose;
+    }
+
+    // 烟花摆在“炸开那一刻”镜头的正后方天空里
+    function filmFirework(pattern, side, y, palette, opts = {}) {
+      const yaw = (sampleFilm(filmTime + 1.4)[2] * Math.PI) / 180 + FRONT;
+      const c = Math.cos(yaw), s = Math.sin(yaw), depth = opts.depth ?? 15;
+      launchFirework(new THREE.Vector3(-c * depth + s * side, y, -s * depth - c * side), opts.delay ?? 0, { pattern, palette, scale: 1.1, ...opts });
+    }
+    const FILM1_CUES = [
+      [10.5, () => triggerShockwave(new THREE.Vector3(0, 3.6, 0))],
+      [11.6, () => {
+        filmFirework("kiku", -8.6, 6.0, "sakura", { whistle: true });
+        filmFirework("kiku", 8.6, 6.0, "sakura", { delay: 0.08 });
+        filmFirework("yaeshin", 0, 7.0, "hanabiTri2", { delay: 0.5, depth: 18 });
+      }],
+      [14.0, () => {
+        filmFirework("crossette", -10, 6.4, "gold", { scale: 1.3 });
+        filmFirework("crossette", 10, 6.4, "gold", { scale: 1.3, delay: 0.15 });
+      }],
+      [17.4, () => filmFirework("palm", 7, 6.6, "gold")],
+      [20.2, () => filmFirework("colorShift", 8, 6.6, "colorShift1")],
+      [23.0, () => { filmFirework("kiku", -8, 6.2, "azure"); filmFirework("kiku", 8, 6.2, "sakura", { delay: 0.3 }); }],
+      [26.4, () => filmFirework("senrin", -9, 6.6, "sakura", { scale: 1.25 })],
+      [28.2, () => filmFirework("senrin", 9, 6.8, "disneyMagic", { scale: 1.25 })],
+      [30.2, () => filmFirework("heart", 0, 7.4, "sakura", { scale: 1.35, depth: 17 })], // 正好套在树顶的爱心外面
+      [31.9, () => {
+        filmFirework("kamuro", -9.4, 7.0, "kamuro", { scale: 1.35 });
+        filmFirework("kamuro", 9.4, 7.0, "kamuro", { scale: 1.35, delay: 0.1 });
+      }]
+    ];
+
+    const FILM2_CUES = [
+      FILM1_CUES[0],
+      [11.6, () => { filmFirework("kiku", -8.8, 6.0, "sakura", { whistle: true }); filmFirework("kiku", 8.8, 6.0, "sakura", { delay: 0.08 }); }],
+      [23.0, () => { filmFirework("kiku", -9, 6.2, "gold"); filmFirework("kiku", 9, 6.2, "gold", { delay: 0.1 }); }],
+      [35.5, () => {
+        filmFirework("yaeshin", -9, 6.6, "hanabiTri2", { scale: 1.25, whistle: true });
+        filmFirework("yaeshin", 9, 6.6, "hanabiTri1", { scale: 1.25, delay: 0.1 });
+      }],
+      [38.6, () => { filmFirework("crossette", -10, 6.8, "gold", { scale: 1.3 }); filmFirework("crossette", 10, 6.8, "gold", { scale: 1.3, delay: 0.2 }); }],
+      [40.6, () => filmFirework("heart", 0, 7.4, "sakura", { scale: 1.35, depth: 17 })],
+      [42.4, () => {
+        filmFirework("kamuro", -9.4, 7.0, "kamuro", { scale: 1.35 });
+        filmFirework("kamuro", 9.4, 7.0, "kamuro", { scale: 1.35, delay: 0.1 });
+      }]
+    ];
+
+    const FILMS = {
+      1: { dur: 38.0, epoch: FILM1_EPOCH, keys: FILM1_KEYS, cues: FILM1_CUES, textAt: 26.4, fadeAt: 35.6 },
+      2: { dur: 48.0, epoch: 65.8, /* 火车收尾时不挡文字 */ sleighLeaveAt: 28.4, keys: FILM2_KEYS, cues: FILM2_CUES, textAt: 37.4, fadeAt: 45.6, looks: FILM2_LOOKS }
+    };
+    for (const id in FILMS) FILMS[id].tangents = slopes(FILMS[id].keys);
+    let film = FILMS[1];
+
+    // 漫游 2 的换装：每一帧由时间直接算出“之前 / 之后 / 扫到哪”，播完恢复用户原来的配色
+    let lookSaved = null;
+    let lookStates = [];
+    let lookIdx = -1;
+    const LOOK_KEYS = ["tree", "accent", "accentAlt", "snow"];
+
+    function beginLooks() {
+      lookSaved = { blend: currentBlendMode, colors: Object.fromEntries(Object.entries(colorTargets).map(([k, c]) => [k, c.clone()])) };
+      const toLook = (key) => Object.fromEntries(Object.keys(colorTargets).map((k) => [k, new THREE.Color(PRESETS[key][k])]));
+      // 白底画廊没有灯光可看，拍这一条时换成默认配色
+      const baseColors = targetLightBg > 0.5 ? toLook(DEFAULT_PRESET) : lookSaved.colors;
+      const baseKey = targetLightBg > 0.5 ? DEFAULT_PRESET : currentPresetKey;
+      const palette = FILM2_COLORS.filter((k) => k !== baseKey).slice(0, 4).map(toLook);
+      let cur = { colors: baseColors, light: LIGHT_MODE_MAP[currentLightModeKey] };
+      lookStates = [cur];
+      for (const [, color, light] of film.looks) {
+        cur = {
+          colors: color === null ? cur.colors : color === "base" ? baseColors : palette[color],
+          light: light === null ? cur.light : LIGHT_MODE_MAP[light === "base" ? currentLightModeKey : light]
+        };
+        lookStates.push(cur);
+      }
+      lookIdx = -1;
+      setBlendMode("hybrid");
+      updateUiContrastForBg(baseColors.bg);
+      sharedUniforms.uLookOn.value = 1.0;
+    }
+
+    function applyLookColors(colors) {
+      for (const k in colorTargets) colorTargets[k].copy(colors[k]);
+      syncCrownToTreeColor(`#${colors.tree.getHexString()}`);
+    }
+
+    function updateLooks(t) {
+      const u = sharedUniforms;
+      let i = 0;
+      while (i < film.looks.length && t >= film.looks[i][0]) i++;
+      if (i !== lookIdx) { // 天空、雪地、村子跟着树一起换
+        lookIdx = i;
+        const from = lookStates[Math.max(0, i - 1)], to = lookStates[i];
+        LOOK_KEYS.forEach((k, n) => {
+          u.uLookA.value[n].copy(from.colors[k]);
+          u.uLookB.value[n].copy(to.colors[k]);
+        });
+        u.uLookLight.value.set(from.light, to.light);
+        u.uLightMode.value = to.light;
+        u.uWipeDir.value = i % 2 ? 1.0 : -1.0;
+        applyLookColors(to.colors);
+      }
+      const k = i ? clamp((t - film.looks[i - 1][0]) / WIPE_SEC, 0, 1) : 1;
+      u.uWipeY.value = 0.5 + u.uWipeDir.value * lerp(-5.0, 5.4, k);
+      u.uLightShow.value = smoothstep(23.6, 24.3, t) * (1.0 - smoothstep(35.9, 36.9, t));
+      filmMask.material.uniforms.uVig.value = 0.3 * smoothstep(12.6, 14.0, t) + 0.3 * u.uLightShow.value - 0.2 * smoothstep(36.0, 38.0, t);
+    }
+
+    function endLooks() {
+      if (!lookSaved) return;
+      sharedUniforms.uLookOn.value = 0.0;
+      sharedUniforms.uLightShow.value = 0.0;
+      filmMask.material.uniforms.uVig.value = 0.0;
+      applyLookColors(lookSaved.colors);
+      updateUiContrastForBg(colorTargets.bg);
+      setBlendMode(lookSaved.blend);
+      setLightMode(currentLightModeKey);
+      lookSaved = null;
+    }
+
+    // 黑场、黑边、暗角直接画进画面，录出来的视频里也有
+    const filmMask = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+      uniforms: { uFade: { value: 0 }, uBar: { value: 0 }, uVig: { value: 0 } },
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+      vertexShader: "varying vec2 vP; void main() { vP = position.xy; gl_Position = vec4(position.xy, 0.0, 1.0); }",
+      fragmentShader: `
+        uniform float uFade;
+        uniform float uBar;
+        uniform float uVig;
+        varying vec2 vP;
+        void main() {
+          float vig = uVig * smoothstep(0.45, 1.3, length(vP));
+          gl_FragColor = vec4(0.0, 0.0, 0.0, max(max(uFade, vig), step(1.0 - uBar, abs(vP.y))));
+        }
+      `
+    }));
+    filmMask.frustumCulled = false;
+    filmMask.visible = false;
+    const filmMaskScene = new THREE.Scene(); // 单独一层，辉光算完再盖上去，黑边才是纯黑
+    filmMaskScene.add(filmMask);
+
+    const BASE_EXPOSURE = renderer.toneMappingExposure;
+    let filmTime = 0.0;
+    let filmHold = false; // 仅调试：定格在某一帧
+    let filmCueIdx = 0;
+    let filmHadShow = false;
+
+    // 再按一次同一条 = 退出；按另一条 = 直接切过去
+    function playFilm(id, record = false) {
+      const same = filmActive && film === FILMS[id];
+      stopFilm();
+      if (!same) startFilm(id, { record });
+    }
+
+    function startFilm(id = "1", { record = false } = {}) {
+      if (filmActive) return;
+      setRoamState(false);
+      film = FILMS[id];
+      openPane("");
+      audio.ensureCtx(true);
+      filmActive = true;
+      filmTime = 0.0;
+      filmHold = false;
+      filmCueIdx = 0;
+      filmHadShow = fireworkShowActive;
+      setFireworkShow(false);
+      clearAllFireworks();
+      resetDynamicMotion();
+      mouseActiveTarget = 0.0;
+      roamExit = 0.0;
+      roamFade.style.opacity = "0";
+      setTextVisible(true);
+      timeShift = film.epoch - clock.getElapsedTime();
+      if (film.looks) beginLooks();
+      document.body.classList.add("filming");
+      filmMask.visible = true;
+      audio.restartMusic(FILM_MUSIC_AT);
+      if (record) startFilmRecorder();
+    }
+
+    function stopFilm(finished = false) {
+      if (!filmActive) return;
+      filmActive = false;
+      document.body.classList.remove("filming");
+      stopFilmRecorder(finished);
+      endLooks();
+      // 中途退出时，聚合进度从当前位置继续走完，不会突然跳成完整的树
+      introElapsed = INTRO_DURATION * (1.0 - Math.pow(1.0 - sharedUniforms.uIntro.value, 1 / 2.4));
+      sharedUniforms.uTextReveal.value = 1.0;
+      setSleighVisible(sleighVisible);
+      sleighPoints.position.y = sleighTrailPoints.position.y = 0;
+      sharedUniforms.uPointSize.value = Number(rangePointSize.value);
+      renderer.toneMappingExposure = BASE_EXPOSURE;
+      if (finished) { // 此时画面全黑，直接回到默认机位
+        camera.position.copy(getIdealCameraPos());
+        controls.target.copy(HOME_TARGET);
+        setCameraFov(BASE_FOV);
+      } else {
+        roamExit = 1.0;
+      }
+      if (filmHadShow) setFireworkShow(true);
+    }
+
+    function updateFilm(dt) {
+      if (!filmHold) filmTime += dt;
+      const t = filmTime;
+      if (t >= film.dur) {
+        stopFilm(true);
+        return;
+      }
+      while (!filmHold && filmCueIdx < film.cues.length && t >= film.cues[filmCueIdx][0]) film.cues[filmCueIdx++][1]();
+
+      sharedUniforms.uScatter.value = 1.0 - smoothstep(2.2, 6.4, t);
+      sharedUniforms.uIntro.value = clamp((t - 3.4) / 7.0, 0, 1);
+      sharedUniforms.uTextReveal.value = smoothstep(film.textAt, film.textAt + 2.8, t); // 文字留到最后一幕
+      if (film.looks) updateLooks(t);
+
+      // 雪橇成形时会贴着镜头飞过，等它完整了再入镜
+      sleighPoints.visible = sleighTrailPoints.visible = sleighVisible && t > 9.6;
+      // 漫游 2：灯效段中途拉升飞出画面，把树顶让出来
+      const lift = film.sleighLeaveAt ? 12 * Math.pow(clamp((t - film.sleighLeaveAt) / 4.5, 0, 1), 2) : 0;
+      sleighPoints.position.y = sleighTrailPoints.position.y = lift;
+
+      const [, r, deg, y, lookY, shift, fov, roll] = sampleFilm(t);
+      const side = shift * Math.min(1, camera.aspect); // 竖屏画面窄，少让一点
+      const ang = FRONT + (deg * Math.PI) / 180;
+      polar(camera.position, r, ang, y);
+      controls.target.set(Math.sin(ang) * side, lookY, -Math.cos(ang) * side);
+      controls.target.x += Math.sin(t * 0.53) * 0.022;
+      controls.target.y += Math.sin(t * 0.71 + 1.3) * 0.018;
+      camera.position.y = Math.max(y, evalSnowGroundY(camera.position.x, camera.position.z) + 0.4);
+      setCameraFov(fitRoamFov(fov));
+      camera.lookAt(controls.target);
+      camera.rotateZ((roll * Math.PI) / 180);
+
+      // 粒子挤在一起时又密又亮，聚合过程中收小、压暗，成形后再放开
+      const dense = smoothstep(2.4, 4.6, t) * (1.0 - smoothstep(7.4, 10.2, t));
+      sharedUniforms.uPointSize.value = Number(rangePointSize.value) * (1.0 - 0.34 * dense);
+      renderer.toneMappingExposure = BASE_EXPOSURE * (1.0 - 0.2 * dense);
+      bloomPass.strength *= 1.0 - 0.5 * dense;
+      // 点亮树顶的一瞬间，辉光冲高再回落
+      bloomPass.strength *= 1.0 + 0.65 * smoothstep(9.9, 10.6, t) * (1.0 - smoothstep(10.7, 12.6, t));
+      filmMask.material.uniforms.uFade.value = Math.max(1.0 - smoothstep(0.2, 2.2, t), smoothstep(film.fadeAt, film.fadeAt + 1.9, t));
+      filmMask.material.uniforms.uBar.value = clamp(1.0 - camera.aspect / 2.39, 0, 0.26) * (1.0 - smoothstep(11.8, 13.8, t));
+    }
+
+    // 退出后把黑场收掉
+    function releaseFilmMask(dt) {
+      const u = filmMask.material.uniforms;
+      u.uFade.value = Math.max(0, u.uFade.value - dt / 0.9);
+      u.uBar.value = Math.max(0, u.uBar.value - dt / 1.5);
+      filmMask.visible = u.uFade.value > 0 || u.uBar.value > 0;
+    }
+
+    // 边播边录：画布 + 音乐，播完自动下载。优先 mp4，不支持再用 webm
+    let filmRecorder = null;
+    function startFilmRecorder() {
+      const type = ["video/mp4;codecs=avc1.640034,mp4a.40.2", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm"]
+        .find((m) => window.MediaRecorder?.isTypeSupported(m));
+      if (!type || !canvas.captureStream) {
+        stopFilm();
+        showToast("这个浏览器不能直接存视频，可以直接播放，再用系统录屏", 4000);
+        return;
+      }
+      const stream = canvas.captureStream(60);
+      let tap = null;
+      if (audio.ctx) {
+        tap = audio.ctx.createMediaStreamDestination();
+        audio.masterGain.connect(tap);
+        audio.wetGain.connect(tap);
+        stream.addTrack(tap.stream.getAudioTracks()[0]);
+      }
+      const chunks = [];
+      const id = film === FILMS[2] ? 2 : 1;
+      const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 14e6, audioBitsPerSecond: 192e3 });
+      rec.save = false;
+      rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+      rec.onstop = () => {
+        stream.getTracks().forEach((tr) => tr.stop());
+        if (tap) {
+          audio.masterGain.disconnect(tap);
+          audio.wetGain.disconnect(tap);
+        }
+        if (!rec.save) return;
+        const url = URL.createObjectURL(new Blob(chunks, { type }));
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `christmas-tree-roam-${id}.${type.includes("mp4") ? "mp4" : "webm"}`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+        showToast("短片已保存 🎬", 3200);
+      };
+      filmRecorder = rec;
+      applySize();
+      rec.start(1000);
+    }
+
+    function stopFilmRecorder(save) {
+      if (!filmRecorder) return;
+      filmRecorder.save = save;
+      filmRecorder.stop();
+      filmRecorder = null;
+      applySize();
+      if (!save) showToast("已退出，未保存视频");
+    }
+
     function animate() {
       requestAnimationFrame(animate);
-      const dt = Math.min(clock.getDelta(), 0.05);
-      const elapsed = clock.getElapsedTime();
+      const realDt = Math.min(clock.getDelta(), 0.25); // 短片按真实时间走，掉帧也不会和音乐错开
+      const dt = Math.min(realDt, 0.05);
+      const elapsed = clock.getElapsedTime() + timeShift;
 
       sharedUniforms.uTime.value = elapsed;
       sharedUniforms.uTreeRot.value += treeRotateSpeed * 0.42 * dt;
@@ -13160,9 +13660,12 @@
       bloomPass.strength = effectiveBloom;
       bloomPass.enabled = effectiveBloom > 0.005;
 
+      if (filmActive) updateFilm(realDt);
+      else if (filmMask.visible) releaseFilmMask(dt);
+
       if (roamActive) {
         updateRoamCamera(dt, elapsed);
-      } else {
+      } else if (!filmActive) {
         if (roamExit > 0) {
           roamExit = Math.max(0, roamExit - dt / 1.6);
           const back = roamExit > 0 ? 1.0 - Math.exp(-dt * 4.5) : 1.0;
@@ -13182,6 +13685,12 @@
 
       updateViewShift();
       composer.render();
+      if (filmMask.visible) {
+        renderer.setRenderTarget(null);
+        renderer.autoClear = false;
+        renderer.render(filmMaskScene, camera);
+        renderer.autoClear = true;
+      }
 
       if (!firstFrameDone) {
         firstFrameDone = true;
@@ -13190,6 +13699,7 @@
       }
     }
 
+    if (params.get("film") in FILMS) startFilm(params.get("film")); // 3d.html?film=1 / ?film=2 打开就是短片
     animate();
   </script>
 </body>
