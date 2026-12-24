@@ -166,6 +166,28 @@
       transition: none;
     }
 
+    /* 漫游：电影宽银幕黑边 + 转场 */
+    .roam-bar,
+    .roam-fade {
+      position: fixed;
+      left: 0;
+      right: 0;
+      z-index: 13;
+      pointer-events: none;
+    }
+    .roam-bar {
+      height: clamp(26px, calc((100vh - 100vw / 2.39) / 2), 11vh);
+      background: #000;
+      transition: transform 0.9s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    .roam-bar.top { top: 0; transform: translateY(-101%); }
+    .roam-bar.bottom { bottom: 0; transform: translateY(101%); }
+    body.roaming .roam-bar { transform: none; }
+    .roam-fade { top: 0; bottom: 0; z-index: 12; opacity: 0; background: #000; }
+    /* 漫游时几秒不动鼠标，界面自动淡出；一动就回来 */
+    .dock, .corner { transition: opacity 0.6s ease; }
+    body.roam-idle :is(.dock, .corner, .hint-pill) { opacity: 0; pointer-events: none; }
+
     .ico {
       width: 21px;
       height: 21px;
@@ -616,6 +638,9 @@
   </div>
 
   <div class="flash-overlay" id="flashOverlay" aria-hidden="true"></div>
+  <div class="roam-fade" id="roamFade" aria-hidden="true"></div>
+  <div class="roam-bar top" aria-hidden="true"></div>
+  <div class="roam-bar bottom" aria-hidden="true"></div>
   <div class="merit-layer" id="meritLayer" aria-hidden="true"></div>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <symbol id="g-roam" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M15.500 8.500l-2 5-5 2 2-5z"/></symbol>
@@ -652,7 +677,7 @@
   </div>
 
   <div class="dock glass" role="toolbar" aria-label="圣诞树控制">
-    <button type="button" class="dock-btn" id="btnRoam" title="自动穿梭漫游 (R)"><svg class="ico" aria-hidden="true"><use href="#g-roam"/></svg><span>漫游<span class="sr-only" id="roamStatus">关</span></span></button>
+    <button type="button" class="dock-btn" id="btnRoam" title="电影镜头漫游 (R)"><svg class="ico" aria-hidden="true"><use href="#g-roam"/></svg><span>漫游<span class="sr-only" id="roamStatus">关</span></span></button>
     <button type="button" class="dock-btn" id="btnMusic" title="播放/暂停圣诞音乐 (Space)"><svg class="ico" aria-hidden="true"><use href="#g-music"/></svg><span>音乐</span></button>
     <button type="button" class="dock-btn" id="btnFirework" title="发射大型 3D 烟花 (F)"><svg class="ico" aria-hidden="true"><use href="#g-firework"/></svg><span>烟花</span></button>
     <span class="dock-sep" aria-hidden="true"></span>
@@ -6083,7 +6108,7 @@
       // 站在村口两侧的空地上，默认视角就看得见：一头昂首、一头低头吃草，右边还带着小鹿
       const herdSpecs = [
         { ang: -2.50, r: 7.0, yaw: 0.25, pose: "stand", size: 1.12, rudolph: true },
-        { ang: -2.26, r: 6.7, yaw: 0.45, pose: "graze", size: 1.02, rudolph: false },
+        { ang: -2.26, r: 7.2, yaw: 0.45, pose: "graze", size: 1.02, rudolph: false },
         { ang: -0.84, r: 7.0, yaw: Math.PI - 0.35, pose: "stand", size: 1.08, rudolph: false },
         { ang: -0.68, r: 7.0, yaw: Math.PI - 0.1, pose: "stand", size: 0.66, rudolph: false },
         { ang: -0.70, r: 8.7, yaw: Math.PI + 0.3, pose: "graze", size: 1.0, rudolph: false }
@@ -12121,8 +12146,12 @@
     let userDragging = false;
     let sleighVisible = true;
     let villageVisible = true;
-    const desiredRoamPos = new THREE.Vector3();
-    const desiredRoamTarget = new THREE.Vector3();
+    let roamShotIdx = 0;
+    let roamExit = 0.0; // 退出漫游后，视线和焦距平滑回到圣诞树
+    let roamIdleTimer = 0;
+    const BASE_FOV = camera.fov;
+    const ROAM_FADE = 0.5;
+    const roamFade = document.getElementById("roamFade");
 
     function setToggleState(btn, on) {
       btn.classList.toggle("active", on);
@@ -12188,13 +12217,39 @@
       showToast(villageVisible ? "已显示村落 🏡" : "已隐藏村落");
     });
 
+    function wakeRoamUi() {
+      clearTimeout(roamIdleTimer);
+      document.body.classList.remove("roam-idle");
+      if (!roamActive) return;
+      roamIdleTimer = setTimeout(() => {
+        if (roamActive && !hudSheet.classList.contains("open")) document.body.classList.add("roam-idle");
+      }, 2600);
+    }
+    for (const type of ["pointermove", "pointerdown", "keydown", "focusin"]) {
+      window.addEventListener(type, () => { if (roamActive) wakeRoamUi(); }, { passive: true });
+    }
+
+    function setTextVisible(on) {
+      const show = on && Boolean(textCorePoints.geometry.attributes.position);
+      textCorePoints.visible = show;
+      textHaloPoints.visible = show;
+    }
+
     function setRoamState(enabled) {
+      if (roamActive && !enabled) {
+        roamExit = 1.0;
+        setTextVisible(true);
+      }
       roamActive = enabled;
       btnRoam.classList.toggle("active", enabled);
       roamStatus.textContent = enabled ? "开" : "关";
+      document.body.classList.toggle("roaming", enabled);
       if (enabled) {
-        roamTime = 0;
+        roamTime = -ROAM_FADE; // 先从当前画面淡出，再进第一个镜头
+        roamShotIdx = 0;
+        roamExit = 0.0;
       }
+      wakeRoamUi();
     }
 
     btnRoam.addEventListener("click", () => {
@@ -12495,6 +12550,8 @@
     });
 
     renderer.domElement.addEventListener("pointermove", (e) => {
+      // 真的拖动了才退出漫游；单击、双击放烟花不会打断
+      if (roamActive && userDragging && Math.hypot(e.clientX - pointerDownX, e.clientY - pointerDownY) > 6) setRoamState(false);
       const hit = projectPointerToTargetPlane(e.clientX, e.clientY, rayHitPoint);
       if (hit) {
         mouseWorldTarget.copy(hit);
@@ -12566,9 +12623,6 @@
     });
 
     controls.addEventListener("start", () => {
-      if (roamActive && userDragging) {
-        setRoamState(false);
-      }
       hintPill.classList.add("fade-out");
     });
 
@@ -12827,6 +12881,9 @@
       fwGroundFlashMesh,
       audio,
       launchFirework,
+      setRoamState,
+      get ROAM_SHOTS() { return ROAM_SHOTS; },
+      seekRoam: (i, t) => { roamShotIdx = i; roamTime = t; },
       launchFireworkSalvo,
       launchSalvo,
       setFireworkShow,
@@ -12859,27 +12916,137 @@
     let firstFrameDone = false;
     let currentTextYaw = 0.0;
 
-    function evaluateRoamPath(t, outPos, outTarget) {
-      // Wide nebula showcase -> gift & ribbon glide -> dive into boughs -> rise past crown star
-      const cycle = t * 0.23;
-      const angle = cycle * 2.0 + 0.55;
-      const diveWave = 0.5 - 0.5 * Math.cos(cycle * 1.12);
-      const radius = lerp(7.6, 0.58, Math.pow(diveWave, 1.18));
-      const height = lerp(-1.55, 3.65, 0.5 - 0.5 * Math.cos(cycle * 0.85 + 0.35));
+    // 漫游分镜。u: 0..1 为镜头进度；cam / look 写入机位与视线，返回焦距 (fov)
+    // 机位都在树冠（最宽约 2.9）之外，不会再穿进树里
+    const polar = (out, r, ang, y) => out.set(Math.cos(ang) * r, y, Math.sin(ang) * r);
+    const glide = (u) => lerp(u, u * u * (3 - 2 * u), 0.6); // 缓起缓停，但中途始终在动
+    const FRONT = Math.PI / 2;
+    // 与 SLEIGH_VERTEX_SHADER 的 sleighOrbitPos 保持一致
+    const sleighAt = (out, th) =>
+      out.set(5.45 * Math.cos(th), 2.58 + 0.34 * Math.sin(2 * th) - 0.24 * Math.sin(th), 4.45 * Math.sin(th));
 
-      outPos.set(
-        Math.cos(angle) * radius,
-        height,
-        Math.sin(angle) * radius
-      );
+    const ROAM_SHOTS = [
+      { // 开场：从雪地低处升起，缓缓推近
+        name: "reveal", dur: 9.5,
+        run(u, cam, look) {
+          const k = glide(u);
+          cam.set(lerp(-3.6, 0.9, k), lerp(-1.9, 1.4, k), lerp(13.2, 11.9, k));
+          look.set(lerp(-0.6, 0, k), lerp(0.75, 0.45, k), 0);
+          return lerp(50, 47, k);
+        }
+      },
+      { // 长焦环绕：沿着光带绕树上升
+        name: "spiral", dur: 12,
+        run(u, cam, look) {
+          const k = glide(u);
+          const ang = FRONT + 0.75 - k * 2.1;
+          const y = lerp(-1.6, 2.5, k);
+          polar(cam, lerp(7.9, 6.9, k), ang, y);
+          look.set(Math.sin(ang) * 0.55, lerp(-0.9, 2.75, k), -Math.cos(ang) * 0.55); // 树放在画面一侧
+          return lerp(40, 33, k);
+        }
+      },
+      { // 贴地跟拍小火车迎面开来
+        name: "train", dur: 9, needs: "village", hideText: true,
+        run(u, cam, look, t) {
+          const th = 1.92 + t * 0.26;
+          polar(cam, 5.4, th + lerp(0.95, 0.58, glide(u)), lerp(-2.3, -1.95, u)); // 在铁轨上倒退着拍
+          polar(look, 4.6, th - 0.12, lerp(-2.0, -2.1, u));
+          return 48;
+        }
+      },
+      { // 从树下望向左边的木屋和驯鹿，横移
+        name: "villageLeft", dur: 9, needs: "village", hideText: true,
+        run(u, cam, look) {
+          const k = glide(u);
+          cam.set(lerp(-4.5, -3.7, k), lerp(-1.2, -0.9, k), lerp(2.6, -0.2, k));
+          look.set(lerp(-7.4, -6.9, k), lerp(-1.75, -1.85, k), lerp(-4.4, -5.9, k));
+          return lerp(46, 42, k);
+        }
+      },
+      { // 与圣诞老人并排飞：先跟在光痕后面，再慢慢追上
+        name: "sleigh", dur: 12, needs: "sleigh",
+        run(u, cam, look, t) {
+          const k = glide(u);
+          const th = -3.35 + t * 0.16;
+          sleighAt(cam, th + lerp(-0.62, 0.30, k));
+          const r = Math.hypot(cam.x, cam.z), grow = (r + lerp(1.9, 3.5, k)) / r;
+          cam.set(cam.x * grow, cam.y + lerp(1.05, 0.45, k), cam.z * grow);
+          sleighAt(look, th + lerp(0.08, 0.20, k));
+          look.y += 0.32;
+          return lerp(46, 42, k);
+        }
+      },
+      { // 右边的教堂、旋转木马和鹿一家
+        name: "villageRight", dur: 9, needs: "village", hideText: true,
+        run(u, cam, look) {
+          const k = glide(u);
+          cam.set(lerp(3.7, 4.6, k), lerp(-0.8, -1.2, k), lerp(-0.3, 2.4, k));
+          look.set(lerp(6.4, 7.2, k), lerp(-1.75, -1.7, k), lerp(-6.6, -5.0, k));
+          return lerp(42, 46, k);
+        }
+      },
+      { // 高空俯拍，边转边降
+        name: "overhead", dur: 9.5,
+        run(u, cam, look) {
+          const k = glide(u);
+          polar(cam, lerp(6.4, 9.2, k), FRONT - 0.9 + k * 0.8, lerp(11.8, 7.6, k));
+          look.set(0, lerp(-1.6, -0.9, k), 0);
+          return 46;
+        }
+      },
+      { // 收尾：从树顶特写一路拉远，露出整片夜景
+        name: "finale", dur: 13,
+        run(u, cam, look) {
+          const k = Math.pow(u, 1.7) * (1 - u) + (1 - Math.pow(1 - u, 2.2)) * u;
+          const r = lerp(2.9, 12.6, k);
+          // 先抬高越过雪橇的航线，再落回正面机位
+          const y = lerp(3.9 + 1.0 * smoothstep(3.0, 4.2, r), 0.95, smoothstep(5.6, 12.4, r));
+          polar(cam, r, FRONT - 0.32 * (1 - k), y);
+          look.set(0, lerp(3.72, -0.1, smoothstep(0.05, 1, k)), 0);
+          return lerp(34, 50, k);
+        }
+      }
+    ];
 
-      const aheadAng = angle + 0.82;
-      const lookR = lerp(0.18, 0.85, diveWave);
-      outTarget.set(
-        Math.cos(aheadAng) * lookR * 0.55,
-        clamp(height + 0.45 - diveWave * 0.32, -1.3, 3.65),
-        Math.sin(aheadAng) * lookR * 0.55
-      );
+    function roamShotAvailable(shot) {
+      return !shot.needs || (shot.needs === "sleigh" ? sleighVisible : villageVisible);
+    }
+
+    // 竖屏时放宽焦距，保证左右不会被裁掉太多
+    function fitRoamFov(fov) {
+      const half = Math.tan((fov * Math.PI) / 360);
+      const minHalf = Math.tan((17 * Math.PI) / 180) / Math.max(camera.aspect, 0.3);
+      return (Math.atan(Math.min(Math.max(half, minHalf), 0.72)) * 360) / Math.PI;
+    }
+
+    function setCameraFov(fov) {
+      if (Math.abs(camera.fov - fov) < 0.001) return;
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
+    }
+
+    function updateRoamCamera(dt, elapsed) {
+      roamTime += dt;
+      if (roamTime < 0) {
+        roamFade.style.opacity = String(clamp(1 + roamTime / ROAM_FADE, 0, 1));
+        return;
+      }
+      if (roamTime >= ROAM_SHOTS[roamShotIdx].dur) {
+        roamTime = 0;
+        do { roamShotIdx = (roamShotIdx + 1) % ROAM_SHOTS.length; } while (!roamShotAvailable(ROAM_SHOTS[roamShotIdx]));
+      }
+      const shot = ROAM_SHOTS[roamShotIdx];
+      setTextVisible(!shot.hideText); // 祝福文字总朝着镜头，贴地近景里会挡住画面
+      const fov = shot.run(roamTime / shot.dur, camera.position, controls.target, elapsed);
+      // 很轻的手持呼吸感
+      controls.target.x += Math.sin(elapsed * 0.53) * 0.022;
+      controls.target.y += Math.sin(elapsed * 0.71 + 1.3) * 0.018;
+      camera.position.y = Math.max(camera.position.y, evalSnowGroundY(camera.position.x, camera.position.z) + 0.4);
+      setCameraFov(fitRoamFov(fov));
+      camera.lookAt(controls.target);
+      const cut = Math.max(1 - roamTime / ROAM_FADE, 1 - (shot.dur - roamTime) / ROAM_FADE);
+      roamFade.style.opacity = String(smoothstep(0, 1, cut));
     }
 
     function animate() {
@@ -12909,7 +13076,8 @@
       let yawDiff = camYaw - currentTextYaw;
       while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
       while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
-      currentTextYaw += yawDiff * (1.0 - Math.exp(-dt * 4.2));
+      const cutting = roamActive && roamTime >= 0 && roamTime < ROAM_FADE * 0.4; // 切镜头时文字和树顶直接转正
+      currentTextYaw += yawDiff * (cutting ? 1.0 : 1.0 - Math.exp(-dt * 4.2));
       const swayAmp = currentTextStyleKey === "spiral" ? 0.22 : 0.06;
       sharedUniforms.uTextYaw.value = currentTextYaw + Math.sin(elapsed * 0.34) * swayAmp;
 
@@ -12993,13 +13161,15 @@
       bloomPass.enabled = effectiveBloom > 0.005;
 
       if (roamActive) {
-        roamTime += dt;
-        evaluateRoamPath(roamTime, desiredRoamPos, desiredRoamTarget);
-        const camFollow = 1.0 - Math.exp(-dt * 2.4);
-        camera.position.lerp(desiredRoamPos, camFollow);
-        controls.target.lerp(desiredRoamTarget, camFollow);
-        camera.lookAt(controls.target);
+        updateRoamCamera(dt, elapsed);
       } else {
+        if (roamExit > 0) {
+          roamExit = Math.max(0, roamExit - dt / 1.6);
+          const back = roamExit > 0 ? 1.0 - Math.exp(-dt * 4.5) : 1.0;
+          controls.target.lerp(HOME_TARGET, back);
+          setCameraFov(lerp(camera.fov, BASE_FOV, back));
+          roamFade.style.opacity = String(Math.min(Number(roamFade.style.opacity) || 0, smoothstep(0.7, 1, roamExit)));
+        }
         controls.update();
         tmpOffset.copy(camera.position).sub(controls.target);
         const dist = tmpOffset.length();
