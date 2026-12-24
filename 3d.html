@@ -722,7 +722,7 @@
         <div class="section-label">短片</div>
         <div class="film-list">
           <div class="film-row"><span><b>漫游 1</b>散点聚成树，飞过村落</span><button type="button" class="micro-btn" data-film="1" title="快捷键 1">播放</button><button type="button" class="micro-btn" data-film="1" data-record title="播完自动存成视频 (Shift+1)">录屏</button></div>
-          <div class="film-row"><span><b>漫游 2</b>树的颜色和灯效轮番变换</span><button type="button" class="micro-btn" data-film="2" title="快捷键 2">播放</button><button type="button" class="micro-btn" data-film="2" data-record title="播完自动存成视频 (Shift+2)">录屏</button></div>
+          <div class="film-row"><span><b>漫游 2</b>甩镜换装，从树顶俯看糖果旋</span><button type="button" class="micro-btn" data-film="2" title="快捷键 2">播放</button><button type="button" class="micro-btn" data-film="2" data-record title="播完自动存成视频 (Shift+2)">录屏</button></div>
         </div>
       </div>
       <div class="section-block">
@@ -2012,14 +2012,15 @@
       uAccentColor: { value: new THREE.Color("#FFD166") },
       uAccentAltColor: { value: new THREE.Color("#FF3B4E") },
       uSnowColor: { value: new THREE.Color("#E6F0FF") },
-      // 漫游 2 的换色 / 换灯效，只作用在树上；顺序为 树身 / 彩灯 / 副色 / 雪
+      // 漫游 2 的换装，只作用在树上。每套 8 个颜色：主色的 树身 / 彩灯 / 副色 / 雪，再加搭配色的同样四个
       uLookOn: { value: 0.0 },
-      uWipeY: { value: 0.0 },
-      uWipeDir: { value: 1.0 },
-      uLookA: { value: Array.from({ length: 4 }, () => new THREE.Color()) },
-      uLookB: { value: Array.from({ length: 4 }, () => new THREE.Color()) },
-      uLookLight: { value: new THREE.Vector2() }, // x = 换之前，y = 换之后
-      uLightShow: { value: 0.0 },
+      uLookA: { value: Array.from({ length: 8 }, () => new THREE.Color()) }, // 换之前
+      uLookB: { value: Array.from({ length: 8 }, () => new THREE.Color()) }, // 换之后
+      uLookPat: { value: new THREE.Vector2() },   // 排列：0 纯色，1 上下渐变，2 糖果旋
+      uLookLight: { value: new THREE.Vector2() }, // 灯效
+      uWipe: { value: 1.0 },     // 换到几成
+      uWipeKind: { value: 0.0 }, // 0 自下而上，1 自上而下，2 从镜头这一侧绕到背面，3 从树顶炸开
+      uWipeAz: { value: 0.0 },
       // Fireworks clock & sky/snow illumination uniforms (owned by Section 13)
       uFwTime: { value: 0.0 },
       uFwFlashPos0: { value: new THREE.Vector3(0, 8, -14) },
@@ -3679,12 +3680,13 @@
       uniform vec3 uAccentAltColor;
       uniform vec3 uSnowColor;
       uniform float uLookOn;
-      uniform float uWipeY;
-      uniform float uWipeDir;
-      uniform vec3 uLookA[4];
-      uniform vec3 uLookB[4];
+      uniform vec3 uLookA[8];
+      uniform vec3 uLookB[8];
+      uniform vec2 uLookPat;
       uniform vec2 uLookLight;
-      uniform float uLightShow;
+      uniform float uWipe;
+      uniform float uWipeKind;
+      uniform float uWipeAz;
 
       varying vec3 vColor;
       varying float vAlpha;
@@ -3700,6 +3702,24 @@
         p = fract(p * vec3(0.1031, 0.1030, 0.0973));
         p += dot(p, p.yxz + 33.33);
         return fract((p.x + p.y) * p.z);
+      }
+
+      // 两种颜色在树上怎么排。交界处按颗粒错开，中间总隔着一段白，粉和蓝不会混成紫
+      void arrangeLook(vec3 c[8], float pat, vec3 q, float rnd, out vec3 tree, out vec3 accent, out vec3 alt, out vec3 snow) {
+        float second = 0.0, white = 0.0;
+        if (pat > 1.5) {
+          float f = fract(atan(q.z, q.x) * 0.15915494 + q.y * 0.26 - uTime * 0.07 + rnd * 0.03);
+          second = step(0.5, f);
+          white = step(0.72, fract(f * 2.0));
+        } else if (pat > 0.5) {
+          float g = (q.y + 3.0) / 6.0 + rnd * 0.2;
+          second = 1.0 - step(0.47, g);
+          white = 1.0 - smoothstep(0.03, 0.14, abs(g - 0.47));
+        }
+        tree = mix(mix(c[0], c[4], second), vec3(0.62, 0.67, 0.74), white);
+        accent = mix(mix(c[1], c[5], second), vec3(1.0, 0.95, 0.92), white * 0.7);
+        alt = mix(c[2], c[6], second);
+        snow = mix(c[3], c[7], second);
       }
 
       void main() {
@@ -3852,18 +3872,27 @@
         vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
         vCamDist = length(mvPosition.xyz);
 
-        // 漫游 2：新的颜色和灯效沿树身扫过去，扫到哪变到哪，交界处亮起一道光
+        // 漫游 2：新的颜色和灯效从树身上扫过去，扫到哪变到哪，交界处亮起一道光
         vec3 cTree = uTreeColor, cAccent = uAccentColor, cAlt = uAccentAltColor, cSnow = uSnowColor;
         float lightMode = uLightMode;
         if (uLookOn > 0.5) {
-          float edge = (p.y - uWipeY) * uWipeDir + (fract(aPhase * 3.7) - 0.5) * 0.5;
+          float rnd = fract(aPhase * 3.7) - 0.5;
+          float edge;
+          if (uWipeKind < 0.5) edge = p.y - mix(-4.5, 4.9, uWipe);
+          else if (uWipeKind < 1.5) edge = mix(4.9, -4.5, uWipe) - p.y;
+          else if (uWipeKind < 2.5) edge = (acos(clamp(cos(atan(p.z, p.x) - uWipeAz), -1.0, 1.0)) - uWipe * 3.7 + 0.25) * 1.4;
+          else edge = length(p - vec3(0.0, 3.6, 0.0)) - uWipe * 9.5 + 0.4;
+          edge += rnd * 0.5;
           float swept = 1.0 - smoothstep(-0.12, 0.12, edge);
-          cTree = mix(uLookA[0], uLookB[0], swept);
-          cAccent = mix(uLookA[1], uLookB[1], swept);
-          cAlt = mix(uLookA[2], uLookB[2], swept);
-          cSnow = mix(uLookA[3], uLookB[3], swept);
+          vec3 a0, a1, a2, a3, b0, b1, b2, b3;
+          arrangeLook(uLookA, uLookPat.x, p, rnd, a0, a1, a2, a3);
+          arrangeLook(uLookB, uLookPat.y, p, rnd, b0, b1, b2, b3);
+          cTree = mix(a0, b0, swept);
+          cAccent = mix(a1, b1, swept);
+          cAlt = mix(a2, b2, swept);
+          cSnow = mix(a3, b3, swept);
           lightMode = swept > 0.5 ? uLookLight.y : uLookLight.x;
-          waveGlow += exp(-edge * edge * 9.0) * 0.55;
+          if (uWipe < 0.999) waveGlow += exp(-edge * edge * 9.0) * 0.55;
         }
 
         // Dynamic Light Modes
@@ -3890,6 +3919,10 @@
           // 1: Iridescent aurora wave
           float ph = p.y * 0.45 + az * 0.32 - uTime * 0.55;
           auroraTint = 0.5 + 0.5 * cos(6.2831853 * (ph + vec3(0.0, 0.33, 0.67)));
+          if (uLookOn > 0.5) { // 短片里的极光只在这套颜色自己的深浅之间流动，不出彩虹
+            float af = 0.5 + 0.5 * sin(ph * 6.2831853);
+            auroraTint = mix(cTree * 1.15, mix(cAlt, cSnow, smoothstep(0.55, 1.0, af)), smoothstep(0.1, 0.6, af));
+          }
           lightWave = 0.55 + 0.48 * sin(p.y * 1.45 - uTime * 2.4 + sin(az * 2.0) * 0.8);
         } else if (lightMode < 2.5) {
           // 2: Heartbeat pulse ripple
@@ -4176,13 +4209,6 @@
             aoCol = mix(vec3(0.66, 0.10, 0.14), vec3(0.84, 0.58, 0.14), toneVal);
           }
           col = mix(col, aoCol, uAobaiMode);
-        }
-
-        // 漫游 2 灯效段：压暗底光、放大图案，五种灯效才分得开
-        if (uLightShow > 0.001 && (aRole < 2.5 || aRole > 4.5)) {
-          float e = isTwinkle ? clusterFlash * 1.5 + canopySpark * 2.0 : (lightMode > 3.5 ? lightWave * 0.55 : lightWave);
-          if (lightMode > 0.5 && lightMode < 1.5) col = mix(col, auroraTint * (0.25 + 0.6 * toneVal), 0.6 * uLightShow);
-          col *= mix(1.0, 0.16 + 1.35 * e, uLightShow);
         }
 
         // Shared luminous bursts from intro ignition, shockwave, mouse hover & golden vortex storm
@@ -13189,33 +13215,61 @@
       [38.0, 11.2, -360, 0.95, -0.2, 0, 47, 0]
     ];
     /* ---------------------------------------------------------
-     * 漫游 2：开场与漫游 1 相同，中段换色、换灯效，48 秒。所有变化都踩在小节线上
-     *  11.8 揭幕  拉远到整棵树入画，之后镜头只做缓慢环绕，让人看清颜色
-     *  13.5 换色  每小节一种颜色，光从树脚扫到树顶（下一次反过来）
-     *  20.4 加速  同样四种颜色，半小节一换
-     *  23.8 灯效  回到原来的颜色，压暗四周；五种灯效各停 2 秒多，镜头慢慢推近
-     *  36.3 合影  《We Wish You》再次响起，拉远、文字、烟花，淡出
+     * 漫游 2：一镜到底，48 秒。每种颜色配一种机位，换色都藏在甩镜里，踩在小节线上
+     *   0.0 随树升  贴着雪地仰拍，树长到哪镜头就升到哪，绕一圈停在树顶
+     *  11.8 甩开    《Jingle Bells》急速拉远，黑边打开
+     *  13.5 绿      甩到树脚，低角度仰拍，小火车从镜头前开过
+     *  16.9 冰蓝    甩上高空俯瞰整个村子，极光在树上流动
+     *  20.4 粉      砸回正面，长焦把雪山压到树后；接着每半小节换一色、往前顿一下
+     *  23.8 糖果旋  粉、白、冰蓝绕着树转
+     *  25.5 渐变    《Silent Night》黑边合上，长焦贴着树身从粉摇到冰蓝
+     *  30.7 俯视    升到树的正上方，糖果旋变成一支旋转的棒棒糖
+     *  36.3 合影    《We Wish You》再次响起，从高空俯冲回正面，文字、烟花，淡出
      * --------------------------------------------------------- */
     const FILM2_KEYS = [
-      ...FILM1_KEYS.slice(0, 6),
-      [13.5, 10.8, 20, 2.7, 0.75, 0, 48, 0],
-      [18.6, 11.4, 2, 1.9, 0.5, 0, 46, 0],
-      [23.8, 10.4, -20, 1.7, 0.5, 0, 45, 0],
-      [28.0, 9.7, -36, 1.4, 0.6, 0, 47, 0],
-      [32.6, 9.1, -48, 1.5, 0.65, 0, 48, 0],
-      [36.0, 10.0, -34, 1.8, 0.6, 0, 48, 0],
-      [39.5, 12.4, -8, 1.3, -0.1, 0, 50, 0],
-      [48.0, 11.2, 0, 0.95, -0.2, 0, 47, 0]
+      [0.0, 6.4, 0, -2.45, -0.9, 0, 56, 0],
+      [2.4, 6.6, -14, -2.4, -1.4, 0, 56, 0],
+      [5.3, 7.4, -100, -0.6, -0.8, 0, 54, 3],
+      [7.5, 6.8, -200, 1.9, 1.1, 0, 50, 3],
+      [9.3, 4.7, -285, 3.4, 3.1, 0, 42, 0],
+      [10.4, 4.4, -312, 3.55, 3.45, 0, 34, 0],
+      [11.6, 4.2, -318, 3.6, 3.5, 0, 33, 0],
+      [12.6, 11.6, -338, 2.4, 0.6, 0, 50, 0],
+      [13.1, 11.8, -341, 2.3, 0.55, 0, 50, 0],
+      [14.0, 6.7, -445, -2.5, 0.75, 0, 62, -4],
+      [16.45, 6.3, -456, -2.4, 0.95, 0, 60, -2],
+      [17.45, 9.6, -332, 9.2, -0.3, 0, 50, 0],
+      [19.95, 10.3, -318, 7.9, -0.1, 0, 49, 0],
+      [20.8, 14.0, -345, 0.7, 0.55, 0, 36, 0],
+      [21.15, 14.0, -346, 0.7, 0.55, 0, 36, 0],
+      [21.4, 13.9, -347, 0.75, 0.8, 0, 30, 0],
+      [22.0, 13.9, -348, 0.75, 0.8, 0, 30, 0],
+      [22.25, 13.8, -349, 0.85, 1.5, 0, 23, 0],
+      [22.85, 13.8, -350, 0.85, 1.5, 0, 23, 0],
+      [23.1, 13.7, -351, 1.0, 2.3, 0, 18, 0],
+      [23.5, 13.7, -351, 1.0, 2.3, 0, 18, 0],
+      [24.4, 10.6, -262, 2.0, 0.45, 0, 48, 0],
+      [25.3, 10.4, -256, 2.1, 0.5, 0, 48, 0],
+      [27.0, 6.4, -205, 3.6, 3.0, 0.7, 37, 0],
+      [30.4, 6.6, -140, -0.9, -1.2, 0.7, 36, 0],
+      [32.6, 1.3, -60, 11.6, -0.5, 0, 47, 0],
+      [35.4, 1.1, -6, 10.4, -0.5, 0, 45, 0],
+      [37.9, 12.5, 356, 1.4, -0.1, 0, 50, 0],
+      [48.0, 11.2, 360, 0.95, -0.2, 0, 47, 0]
     ];
-    // 时间, 配色, 灯效；"base" = 播放前用户自己的设置，null = 不变
+    // 时间, 换装, 灯效, 扫过的方式, 扫多久；"base" = 播放前用户自己的设置，null = 不变
+    const WIPE = { up: 0, down: 1, around: 2, burst: 3 };
     const FILM2_LOOKS = [
-      [13.47, 0, null], [15.19, 1, null], [16.91, 2, null], [18.63, 3, null],
-      [20.35, 0, null], [21.21, 1, null], [22.07, 2, null], [22.93, 3, null],
-      [23.79, "base", "spiral"], [25.51, null, "aurora"], [28.09, null, "pulse"], [30.67, null, "twinkle"], [33.25, null, "steady"],
-      [36.26, null, "base"]
+      [13.35, 0, "spiral", "around", 0.6],
+      [16.85, 1, "aurora", "down", 0.7],
+      [20.3, 2, "twinkle", "down", 0.5],
+      [21.21, 0, "steady", "burst", 0.4], [22.07, 1, "steady", "burst", 0.4], [22.93, 2, "steady", "burst", 0.4],
+      [23.75, "swirl", "spiral", "around", 0.7],
+      [25.6, "ombre", "steady", "down", 1.5],
+      [30.67, "swirl", "steady", "up", 1.6],
+      [36.0, "base", "base", "down", 1.2]
     ];
-    const FILM2_COLORS = ["classic", "aurora", "gilded", "cyber", "sakura"]; // 去掉当前配色后取前四个
-    const WIPE_SEC = 0.6;
+    const FILM2_CAST = ["classic", "aurora", "sakura"]; // 当前配色排到最后一个出场
 
     // 单调三次插值：逐段连续、不过冲，整条轨迹没有停顿和折角
     const slopes = (keys) => keys.map((k, i) => k.map((_, c) => {
@@ -13270,13 +13324,14 @@
 
     const FILM2_CUES = [
       FILM1_CUES[0],
-      [11.6, () => { filmFirework("kiku", -8.8, 6.0, "sakura", { whistle: true }); filmFirework("kiku", 8.8, 6.0, "sakura", { delay: 0.08 }); }],
-      [23.0, () => { filmFirework("kiku", -9, 6.2, "gold"); filmFirework("kiku", 9, 6.2, "gold", { delay: 0.1 }); }],
-      [35.5, () => {
-        filmFirework("yaeshin", -9, 6.6, "hanabiTri2", { scale: 1.25, whistle: true });
-        filmFirework("yaeshin", 9, 6.6, "hanabiTri1", { scale: 1.25, delay: 0.1 });
+      [11.3, () => { filmFirework("kiku", -8.8, 6.0, "sakura", { whistle: true }); filmFirework("kiku", 8.8, 6.0, "sakura", { delay: 0.08 }); }],
+      [19.6, () => { filmFirework("kiku", -7.4, 6.4, "azure", { depth: 17 }); filmFirework("kiku", 7.4, 6.4, "sakura", { depth: 17, delay: 0.12 }); }],
+      [23.0, () => { filmFirework("yaeshin", -9, 6.4, "sakura", { scale: 1.2 }); filmFirework("yaeshin", 9, 6.4, "azure", { scale: 1.2, delay: 0.1 }); }],
+      [36.9, () => {
+        filmFirework("kiku", -9, 6.6, "sakura", { scale: 1.25, whistle: true });
+        filmFirework("kiku", 9, 6.6, "azure", { scale: 1.25, delay: 0.1 });
       }],
-      [38.6, () => { filmFirework("crossette", -10, 6.8, "gold", { scale: 1.3 }); filmFirework("crossette", 10, 6.8, "gold", { scale: 1.3, delay: 0.2 }); }],
+      [38.8, () => { filmFirework("crossette", -10, 6.8, "silverGold", { scale: 1.3 }); filmFirework("crossette", 10, 6.8, "silverGold", { scale: 1.3, delay: 0.2 }); }],
       [40.6, () => filmFirework("heart", 0, 7.4, "sakura", { scale: 1.35, depth: 17 })],
       [42.4, () => {
         filmFirework("kamuro", -9.4, 7.0, "kamuro", { scale: 1.35 });
@@ -13284,9 +13339,26 @@
       }]
     ];
 
+    // scatter / intro：散点收拢、树从脚长到顶的起止时间
+    // soften：粒子挤在一起或镜头贴得太近时会糊成一片白，[渐入, 渐入, 渐出, 渐出, 粒子收小, 曝光压低, 辉光收掉]
+    // bars：黑边 [合上, 合上, 打开, 打开]；optics：粒子随焦距放大 + 甩镜动态模糊
     const FILMS = {
-      1: { dur: 38.0, epoch: FILM1_EPOCH, keys: FILM1_KEYS, cues: FILM1_CUES, textAt: 26.4, fadeAt: 35.6 },
-      2: { dur: 48.0, epoch: 65.8, /* 火车收尾时不挡文字 */ sleighLeaveAt: 28.4, keys: FILM2_KEYS, cues: FILM2_CUES, textAt: 37.4, fadeAt: 45.6, looks: FILM2_LOOKS }
+      1: {
+        dur: 38.0, epoch: FILM1_EPOCH, keys: FILM1_KEYS, cues: FILM1_CUES, textAt: 26.4, fadeAt: 35.6,
+        scatter: [2.2, 6.4], intro: [3.4, 10.4], soften: [[2.4, 4.6, 7.4, 10.2, 0.34, 0.2, 0.5]], bars: [[-1, 0, 11.8, 13.8]]
+      },
+      2: {
+        dur: 48.0, epoch: 116.5, /* 雪橇在全景、俯瞰、俯视、合影里都入镜，又始终离镜头够远 */ keys: FILM2_KEYS, cues: FILM2_CUES, textAt: 37.6, fadeAt: 45.6, looks: FILM2_LOOKS, optics: true,
+        scatter: [0.6, 4.2], intro: [2.2, 10.0], bars: [[-1, 0, 11.7, 12.8], [25.3, 26.8, 30.4, 32.0]],
+        soften: [
+          [1.6, 3.6, 7.4, 9.8, 0.55, 0.3, 0.8],   // 聚合
+          [13.5, 14.0, 16.6, 17.2, 0.3, 0.1, 0.5], // 贴地仰拍
+          [16.9, 17.6, 20.1, 20.8, 0.2, 0.05, 0.5], // 俯瞰
+          [21.0, 21.4, 22.8, 23.1, 0.34, 0.08, 0.6], // 长焦推近，绿和蓝要收；粉的不收，收了会显黑
+          [27.8, 29.2, 30.6, 31.4, 0.3, 0, 0.45], // 长焦贴身，摇到白和蓝才收
+          [31.0, 32.2, 35.6, 37.4, 0.45, 0.15, 0.8] // 正上方
+        ]
+      }
     };
     for (const id in FILMS) FILMS[id].tangents = slopes(FILMS[id].keys);
     let film = FILMS[1];
@@ -13303,12 +13375,22 @@
       // 白底画廊没有灯光可看，拍这一条时换成默认配色
       const baseColors = targetLightBg > 0.5 ? toLook(DEFAULT_PRESET) : lookSaved.colors;
       const baseKey = targetLightBg > 0.5 ? DEFAULT_PRESET : currentPresetKey;
-      const palette = FILM2_COLORS.filter((k) => k !== baseKey).slice(0, 4).map(toLook);
-      let cur = { colors: baseColors, light: LIGHT_MODE_MAP[currentLightModeKey] };
+      const cast = [...FILM2_CAST].sort((a, b) => (a === baseKey) - (b === baseKey)).map(toLook);
+      for (const c of cast) c.accent.lerp(new THREE.Color("#FFF6EA"), 0.55); // 金色小灯靠近了会把绿树染黄，换成暖白
+      // 两色同台时各自压深一点，夹着白色才分得清
+      const candy = { ...toLook("sakura"), tree: new THREE.Color("#F875AB") };
+      const ice = { ...toLook("aurora"), tree: new THREE.Color("#1E9FEA") };
+      const solid = (colors) => ({ colors, second: colors, pat: 0 });
+      const outfits = {
+        base: solid(baseColors), 0: solid(cast[0]), 1: solid(cast[1]), 2: solid(cast[2]),
+        ombre: { colors: toLook("sakura"), second: ice, pat: 1 },
+        swirl: { colors: candy, second: ice, pat: 2 }
+      };
+      let cur = { ...outfits.base, light: LIGHT_MODE_MAP[currentLightModeKey] };
       lookStates = [cur];
-      for (const [, color, light] of film.looks) {
+      for (const [, outfit, light] of film.looks) {
         cur = {
-          colors: color === null ? cur.colors : color === "base" ? baseColors : palette[color],
+          ...(outfit === null ? cur : outfits[outfit]),
           light: light === null ? cur.light : LIGHT_MODE_MAP[light === "base" ? currentLightModeKey : light]
         };
         lookStates.push(cur);
@@ -13328,28 +13410,30 @@
       const u = sharedUniforms;
       let i = 0;
       while (i < film.looks.length && t >= film.looks[i][0]) i++;
+      const [start, , , wipe, sec] = film.looks[Math.max(0, i - 1)];
       if (i !== lookIdx) { // 天空、雪地、村子跟着树一起换
         lookIdx = i;
         const from = lookStates[Math.max(0, i - 1)], to = lookStates[i];
         LOOK_KEYS.forEach((k, n) => {
           u.uLookA.value[n].copy(from.colors[k]);
+          u.uLookA.value[n + 4].copy(from.second[k]);
           u.uLookB.value[n].copy(to.colors[k]);
+          u.uLookB.value[n + 4].copy(to.second[k]);
         });
+        u.uLookPat.value.set(from.pat, to.pat);
         u.uLookLight.value.set(from.light, to.light);
         u.uLightMode.value = to.light;
-        u.uWipeDir.value = i % 2 ? 1.0 : -1.0;
+        u.uWipeKind.value = WIPE[wipe];
+        u.uWipeAz.value = FRONT + (sampleFilm(start)[2] * Math.PI) / 180;
         applyLookColors(to.colors);
       }
-      const k = i ? clamp((t - film.looks[i - 1][0]) / WIPE_SEC, 0, 1) : 1;
-      u.uWipeY.value = 0.5 + u.uWipeDir.value * lerp(-5.0, 5.4, k);
-      u.uLightShow.value = smoothstep(23.6, 24.3, t) * (1.0 - smoothstep(35.9, 36.9, t));
-      filmMask.material.uniforms.uVig.value = 0.3 * smoothstep(12.6, 14.0, t) + 0.3 * u.uLightShow.value - 0.2 * smoothstep(36.0, 38.0, t);
+      u.uWipe.value = i ? clamp((t - start) / sec, 0, 1) : 1;
+      filmMask.material.uniforms.uVig.value = 0.3 * smoothstep(12.6, 14.0, t) - 0.2 * smoothstep(36.0, 38.0, t);
     }
 
     function endLooks() {
       if (!lookSaved) return;
       sharedUniforms.uLookOn.value = 0.0;
-      sharedUniforms.uLightShow.value = 0.0;
       filmMask.material.uniforms.uVig.value = 0.0;
       applyLookColors(lookSaved.colors);
       updateUiContrastForBg(colorTargets.bg);
@@ -13426,11 +13510,11 @@
       document.body.classList.remove("filming");
       stopFilmRecorder(finished);
       endLooks();
+      whipPass.enabled = false;
       // 中途退出时，聚合进度从当前位置继续走完，不会突然跳成完整的树
       introElapsed = INTRO_DURATION * (1.0 - Math.pow(1.0 - sharedUniforms.uIntro.value, 1 / 2.4));
       sharedUniforms.uTextReveal.value = 1.0;
       setSleighVisible(sleighVisible);
-      sleighPoints.position.y = sleighTrailPoints.position.y = 0;
       sharedUniforms.uPointSize.value = Number(rangePointSize.value);
       renderer.toneMappingExposure = BASE_EXPOSURE;
       if (finished) { // 此时画面全黑，直接回到默认机位
@@ -13452,16 +13536,13 @@
       }
       while (!filmHold && filmCueIdx < film.cues.length && t >= film.cues[filmCueIdx][0]) film.cues[filmCueIdx++][1]();
 
-      sharedUniforms.uScatter.value = 1.0 - smoothstep(2.2, 6.4, t);
-      sharedUniforms.uIntro.value = clamp((t - 3.4) / 7.0, 0, 1);
+      sharedUniforms.uScatter.value = 1.0 - smoothstep(film.scatter[0], film.scatter[1], t);
+      sharedUniforms.uIntro.value = clamp((t - film.intro[0]) / (film.intro[1] - film.intro[0]), 0, 1);
       sharedUniforms.uTextReveal.value = smoothstep(film.textAt, film.textAt + 2.8, t); // 文字留到最后一幕
       if (film.looks) updateLooks(t);
 
       // 雪橇成形时会贴着镜头飞过，等它完整了再入镜
       sleighPoints.visible = sleighTrailPoints.visible = sleighVisible && t > 9.6;
-      // 漫游 2：灯效段中途拉升飞出画面，把树顶让出来
-      const lift = film.sleighLeaveAt ? 12 * Math.pow(clamp((t - film.sleighLeaveAt) / 4.5, 0, 1), 2) : 0;
-      sleighPoints.position.y = sleighTrailPoints.position.y = lift;
 
       const [, r, deg, y, lookY, shift, fov, roll] = sampleFilm(t);
       const side = shift * Math.min(1, camera.aspect); // 竖屏画面窄，少让一点
@@ -13475,15 +13556,78 @@
       camera.lookAt(controls.target);
       camera.rotateZ((roll * Math.PI) / 180);
 
-      // 粒子挤在一起时又密又亮，聚合过程中收小、压暗，成形后再放开
-      const dense = smoothstep(2.4, 4.6, t) * (1.0 - smoothstep(7.4, 10.2, t));
-      sharedUniforms.uPointSize.value = Number(rangePointSize.value) * (1.0 - 0.34 * dense);
-      renderer.toneMappingExposure = BASE_EXPOSURE * (1.0 - 0.2 * dense);
-      bloomPass.strength *= 1.0 - 0.5 * dense;
+      // 粒子的屏幕大小只跟距离有关。长焦要跟着放大，不然树会变稀、变暗
+      let size = film.optics ? clamp(Math.tan((24 * Math.PI) / 180) / Math.tan((camera.fov * Math.PI) / 360), 1, 2.2) : 1;
+      let exposure = 1;
+      for (const [a, b, c, d, lessSize, lessLight, lessBloom] of film.soften) {
+        const k = smoothstep(a, b, t) * (1.0 - smoothstep(c, d, t));
+        size *= 1.0 - lessSize * k;
+        exposure *= 1.0 - lessLight * k;
+        bloomPass.strength *= 1.0 - lessBloom * k;
+      }
+      sharedUniforms.uPointSize.value = Number(rangePointSize.value) * size;
+      renderer.toneMappingExposure = BASE_EXPOSURE * exposure;
       // 点亮树顶的一瞬间，辉光冲高再回落
       bloomPass.strength *= 1.0 + 0.65 * smoothstep(9.9, 10.6, t) * (1.0 - smoothstep(10.7, 12.6, t));
       filmMask.material.uniforms.uFade.value = Math.max(1.0 - smoothstep(0.2, 2.2, t), smoothstep(film.fadeAt, film.fadeAt + 1.9, t));
-      filmMask.material.uniforms.uBar.value = clamp(1.0 - camera.aspect / 2.39, 0, 0.26) * (1.0 - smoothstep(11.8, 13.8, t));
+      const bars = film.bars.reduce((sum, [a, b, c, d]) => sum + smoothstep(a, b, t) * (1.0 - smoothstep(c, d, t)), 0);
+      filmMask.material.uniforms.uBar.value = clamp(1.0 - camera.aspect / 2.39, 0, 0.26) * bars;
+      whipPass.enabled = Boolean(film.optics) && setWhipBlur(t);
+    }
+
+    // 甩镜的动态模糊：由机位轨迹的速度直接算出来，和帧率无关。树在环绕中心，几乎不糊；越靠画面两边拖得越长
+    const WHIP_SHUTTER = 1 / 36;
+    const whipPass = {
+      enabled: false,
+      needsSwap: true,
+      setSize() {},
+      dispose() {},
+      scene: new THREE.Scene(),
+      material: new THREE.ShaderMaterial({
+        uniforms: { tDiffuse: { value: null }, uPan: { value: new THREE.Vector2() }, uZoom: { value: 0 } },
+        depthTest: false,
+        depthWrite: false,
+        vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
+        fragmentShader: `
+          uniform sampler2D tDiffuse;
+          uniform vec2 uPan;
+          uniform float uZoom;
+          varying vec2 vUv;
+          void main() {
+            vec2 c = vUv - 0.5;
+            vec2 v = uPan * smoothstep(0.02, 0.4, abs(c.x)) + c * uZoom;
+            float jitter = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+            vec4 sum = vec4(0.0);
+            for (int i = 0; i < 14; i++) sum += texture2D(tDiffuse, clamp(vUv + v * ((float(i) + 0.5 + jitter) / 14.0 - 0.5), 0.0, 1.0));
+            gl_FragColor = sum / 14.0;
+          }
+        `
+      }),
+      render(r, writeBuffer, readBuffer) {
+        this.material.uniforms.tDiffuse.value = readBuffer.texture;
+        r.setRenderTarget(this.renderToScreen ? null : writeBuffer);
+        r.render(this.scene, camera);
+      }
+    };
+    const whipQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), whipPass.material);
+    whipQuad.frustumCulled = false;
+    whipPass.scene.add(whipQuad);
+    composer.insertPass(whipPass, composer.passes.indexOf(outputPass)); // 在色调映射之前糊，亮灯会拖出光丝
+
+    function setWhipBlur(t) {
+      const view = (at) => {
+        const [, r, deg, y, lookY, , fov] = sampleFilm(clamp(at, 0, film.dur));
+        const pitch = Math.atan2(y - lookY, r);
+        return { yaw: (deg * Math.PI) / 180, pitch, size: Math.log(Math.hypot(r, y - lookY) * Math.tan((fov * Math.PI) / 360)) };
+      };
+      const a = view(t - WHIP_SHUTTER / 2), b = view(t + WHIP_SHUTTER / 2);
+      const lens = 0.5 / Math.tan((camera.fov * Math.PI) / 360);
+      const panX = ((b.yaw - a.yaw) * Math.cos(b.pitch) * lens) / camera.aspect, panY = (b.pitch - a.pitch) * lens, zoom = b.size - a.size;
+      const amount = smoothstep(0.014, 0.034, Math.hypot(panX, panY) + Math.abs(zoom)); // 慢速环绕时完全不糊，画面保持锐利
+      const u = whipPass.material.uniforms;
+      u.uPan.value.set(panX * amount, panY * amount);
+      u.uZoom.value = zoom * amount;
+      return amount > 0;
     }
 
     // 退出后把黑场收掉
